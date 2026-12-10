@@ -11,12 +11,12 @@ namespace carolijaAPI.Controllers
     public class CategoriesController : ControllerBase
     {
         private readonly AppDbContext _context;
-        private readonly ImgBBService _imgBBService;
+        private readonly ImageStorageService _images;
 
-        public CategoriesController(AppDbContext context, ImgBBService imgBBService)
+        public CategoriesController(AppDbContext context, ImageStorageService images)
         {
             _context = context;
-            _imgBBService = imgBBService;
+            _images = images;
         }
 
         [HttpGet]
@@ -122,9 +122,8 @@ namespace carolijaAPI.Controllers
             string? url = null;
             if (image is not null)
             {
-                var result = await _imgBBService.UploadImageAsync(image);
-                if (result is null) return BadRequest(new { message = "Upload slike kategorije nije uspio." });
-                url = result.Url;
+                try { url = await _images.UploadAsync(image, "categories", HttpContext.RequestAborted); }
+                catch (InvalidOperationException ex) { return BadRequest(new { message = $"Upload slike kategorije nije uspio. {ex.Message}" }); }
             }
 
             var category = new Category
@@ -163,9 +162,12 @@ namespace carolijaAPI.Controllers
 
             if (image is not null && image.Length > 0)
             {
-                var result = await _imgBBService.UploadImageAsync(image);
-                if (result is null) return BadRequest(new { message = "Upload slike kategorije nije uspio." });
-                category.ImageUrl = result.Url;
+                var oldUrl = category.ImageUrl;
+                try { category.ImageUrl = await _images.UploadAsync(image, "categories", HttpContext.RequestAborted); }
+                catch (InvalidOperationException ex) { return BadRequest(new { message = $"Upload slike kategorije nije uspio. {ex.Message}" }); }
+                await _context.SaveChangesAsync();
+                await _images.TryDeleteAsync(oldUrl, HttpContext.RequestAborted);
+                return Ok(ToDto(category));
             }
 
             await _context.SaveChangesAsync();
@@ -232,11 +234,18 @@ namespace carolijaAPI.Controllers
 
             _context.CartItems.RemoveRange(_context.CartItems.Where(item => productIds.Contains(item.ProductID)));
             _context.Favorites.RemoveRange(_context.Favorites.Where(item => productIds.Contains(item.ProductID)));
+            var imageUrls = await _context.ProductImages.Where(item => productIds.Contains(item.ProductID)).Select(item => item.ImageUrl).ToListAsync();
+            if (category.ImageUrl is not null) imageUrls.Add(category.ImageUrl);
             _context.ProductImages.RemoveRange(_context.ProductImages.Where(item => productIds.Contains(item.ProductID)));
             _context.Inventories.RemoveRange(_context.Inventories.Where(item => productIds.Contains(item.ProductID)));
             _context.Products.RemoveRange(category.Products ?? []);
             _context.Categories.Remove(category);
             await _context.SaveChangesAsync();
+
+            foreach (var url in imageUrls)
+            {
+                await _images.TryDeleteAsync(url, CancellationToken.None);
+            }
             return NoContent();
         }
     }

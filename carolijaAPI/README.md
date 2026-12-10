@@ -8,7 +8,10 @@ Osjetljivi podaci se ne drže u repozitoriju. Lokalno ih postavi kroz `.NET user
 
 ```powershell
 dotnet user-secrets set "JWT:Secret" "NAJMANJE_32_ZNAKA_DUG_NASUMICAN_STRING"
-dotnet user-secrets set "ImgBB:ApiKey" "YOUR_IMGBB_KEY"
+dotnet user-secrets set "Cloudinary:CloudName" "YOUR_CLOUD_NAME"
+dotnet user-secrets set "Cloudinary:ApiKey" "YOUR_CLOUDINARY_API_KEY"
+dotnet user-secrets set "Cloudinary:ApiSecret" "YOUR_CLOUDINARY_API_SECRET"
+dotnet user-secrets set "ImgBB:ApiKey" "YOUR_IMGBB_KEY"   # samo rezerva ako Cloudinary nije postavljen
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=...;Database=...;Username=...;Password=...;SSL Mode=Require;"
 dotnet user-secrets set "Google:ClientId" "XXXX.apps.googleusercontent.com"
 dotnet user-secrets set "Turnstile:SiteKey" "YOUR_TURNSTILE_SITE_KEY"
@@ -27,6 +30,20 @@ Ostale opcije (vidi [appsettings.Example.json](appsettings.Example.json)):
 | `Seed:AdminPassword` | Opcionalno — lozinka za automatski kreiran admin račun. Ne stavljati u repozitorij. |
 
 Turnstile (captcha) je opcionalan: ako ključevi nisu postavljeni u Development okruženju, provjera se preskače, a frontend ne prikazuje widget.
+
+## Slike (Cloudinary)
+
+Kad su postavljeni `Cloudinary:CloudName`, `Cloudinary:ApiKey` i `Cloudinary:ApiSecret`, sve nove slike idu na Cloudinary
+(folder `carolija/products` i `carolija/categories`). Original se pri uploadu smanji na najviše 2000 px, a pri prikazu
+Cloudinary sam bira format (WebP/AVIF) i kvalitet. Kad se slika, biljka ili kategorija obriše, slika se briše i s Cloudinaryja.
+Bez tih ključeva upload i dalje ide na ImgBB.
+
+Ključevi su u Cloudinary konzoli: **Settings → API Keys** (Cloud name je na vrhu stranice).
+Na Renderu: `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `Cloudinary__ApiSecret`.
+
+**Prebacivanje starih slika:** u admin panelu (Pregled) pojavi se kartica „Prebacivanje slika na Cloudinary“ dok god
+ima slika na starom servisu. Dugme ih prebacuje u serijama; sigurno ga je pokrenuti više puta.
+API: `GET /api/admin/images/status`, `POST /api/admin/images/migrate-to-cloudinary?batchSize=25`.
 
 ## Google prijava — postavljanje
 

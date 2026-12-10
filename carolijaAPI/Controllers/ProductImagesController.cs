@@ -11,12 +11,12 @@ namespace carolijaAPI.Controllers
     public class ProductImagesController : ControllerBase
     {
         private readonly AppDbContext _context;
-        private readonly ImgBBService _imgBBService;
+        private readonly ImageStorageService _images;
 
-        public ProductImagesController(AppDbContext context, ImgBBService imgBBService)
+        public ProductImagesController(AppDbContext context, ImageStorageService images)
         {
             _context = context;
-            _imgBBService = imgBBService;
+            _images = images;
         }
 
         [HttpGet("{productId}/images")]
@@ -45,7 +45,7 @@ namespace carolijaAPI.Controllers
 
         [HttpPost("{productId}")]
         [Authorize(Roles = Roles.Admin)]
-        public async Task<IActionResult> UploadImage(int productId, [FromForm] IFormFile? image)
+        public async Task<IActionResult> UploadImage(int productId, [FromForm] IFormFile? image, CancellationToken cancellationToken = default)
         {
             var productExists = await _context.Products.AnyAsync(p => p.ProductId == productId && !p.Category.IsDeleted);
             if (!productExists)
@@ -59,10 +59,14 @@ namespace carolijaAPI.Controllers
                 return BadRequest(new { message = validationError });
             }
 
-            var result = await _imgBBService.UploadImageAsync(image!);
-            if (result is null)
+            string url;
+            try
             {
-                return BadRequest(new { message = "Upload slike nije uspio. Provjerite ImgBB API ključ na serveru." });
+                url = await _images.UploadAsync(image!, "products", cancellationToken);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = $"Upload slike nije uspio ({_images.ProviderName}). {ex.Message}" });
             }
 
             // Prva slika proizvoda automatski postaje glavna.
@@ -70,7 +74,7 @@ namespace carolijaAPI.Controllers
             var productImage = new ProductImage
             {
                 ProductID = productId,
-                ImageUrl = result.Url,
+                ImageUrl = url,
                 IsMain = !hasMain
             };
 
@@ -105,7 +109,7 @@ namespace carolijaAPI.Controllers
 
         [HttpDelete("{id}/delete-image")]
         [Authorize(Roles = Roles.Admin)]
-        public async Task<IActionResult> DeleteImage(int id)
+        public async Task<IActionResult> DeleteImage(int id, CancellationToken cancellationToken = default)
         {
             var image = await _context.ProductImages.FirstOrDefaultAsync(pi => pi.ImageID == id);
             if (image == null)
@@ -126,6 +130,7 @@ namespace carolijaAPI.Controllers
             }
 
             await _context.SaveChangesAsync();
+            await _images.TryDeleteAsync(image.ImageUrl, cancellationToken);
             return Ok();
         }
     }

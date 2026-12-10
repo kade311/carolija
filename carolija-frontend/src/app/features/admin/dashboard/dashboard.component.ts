@@ -5,12 +5,13 @@ import { OrderService } from '../../../core/services/order.service';
 import { AdminSummary } from '../../../core/models/order.model';
 import { ORDER_STATUS_LABELS } from '../../../core/models/labels';
 import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { ImageMigrationComponent } from './image-migration/image-migration.component';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
 
 @Component({
   selector: 'app-dashboard',
-  imports: [DecimalPipe, RouterLink, IconComponent],
+  imports: [DecimalPipe, RouterLink, IconComponent, ImageMigrationComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
 })

@@ -72,7 +72,7 @@ public class ShopFlowTests
             new ProductImage { ImageID = 2, ProductID = 1, ImageUrl = "b.jpg", IsMain = false });
         await context.SaveChangesAsync();
 
-        var controller = new ProductImagesController(context, null!);
+        var controller = new ProductImagesController(context, CreateUnconfiguredImageStorage());
         await controller.DeleteImage(1);
 
         var remaining = Assert.Single(context.ProductImages);
@@ -125,5 +125,13 @@ public class ShopFlowTests
             }
         };
         return controller;
+    }
+
+    private static carolijaAPI.Services.ImageStorageService CreateUnconfiguredImageStorage()
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var cloudinary = new carolijaAPI.Services.CloudinaryService(new HttpClient(), config,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<carolijaAPI.Services.CloudinaryService>.Instance);
+        return new carolijaAPI.Services.ImageStorageService(cloudinary, new carolijaAPI.Services.ImgBBService(new HttpClient(), config));
     }
 }

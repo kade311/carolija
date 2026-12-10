@@ -273,7 +273,7 @@ namespace carolijaAPI.Controllers
 
         [HttpDelete("{id:int}/permanent")]
         [Authorize(Roles = Roles.Admin)]
-        public async Task<IActionResult> PermanentlyDeleteProduct(int id, CancellationToken cancellationToken)
+        public async Task<IActionResult> PermanentlyDeleteProduct(int id, [FromServices] ImageStorageService images, CancellationToken cancellationToken)
         {
             var product = await _context.Products
                 .Include(item => item.ProductImages)
@@ -293,6 +293,11 @@ namespace carolijaAPI.Controllers
             _context.Inventories.RemoveRange(product.Inventories);
             _context.Products.Remove(product);
             await _context.SaveChangesAsync(cancellationToken);
+
+            foreach (var url in product.ProductImages.Select(i => i.ImageUrl))
+            {
+                await images.TryDeleteAsync(url, CancellationToken.None);
+            }
             return NoContent();
         }
 

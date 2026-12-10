@@ -6,6 +6,8 @@
   <button type="button" class="btn btn-sm" (click)="load()"><app-icon name="refresh" [size]="16" /> Osvježi</button>
 </div>
 
+<app-image-migration />
+
 @if (loading()) {
   <div class="grid grid-4">@for (s of [1,2,3,4]; track s) { <div class="skeleton" style="height: 118px; border-radius: 20px"></div> }</div>
 } @else if (error() || !summary()) {

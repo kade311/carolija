@@ -63,6 +63,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 builder.Services.AddHttpClient<ImgBBService>();
+builder.Services.AddHttpClient<CloudinaryService>(c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddScoped<ImageStorageService>();
+builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<TurnstileService>();
 builder.Services.AddSingleton<GoogleTokenValidator>();
 builder.Services.AddScoped<TokenService>();
