@@ -54,3 +54,5 @@ obj/
 # --- Dodaci za Node/NPM ---
 .npm/
 .yarn/
+# Cloudflare wrangler lokalni cache
+.wrangler/

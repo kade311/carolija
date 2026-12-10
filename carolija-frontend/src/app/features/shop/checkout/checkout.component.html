@@ -61,13 +61,13 @@
 
       <aside class="card summary">
         <h3>Vaša narudžba</h3>
-        @for (item of cart().items; track item.productId) {
+        @for (item of cart().items; track item.itemId) {
           <div class="line">
             <div class="thumb">
               @if (item.product.imageUrl) { <img [src]="item.product.imageUrl" alt=""> } @else { <app-icon name="leaf" [size]="20" /> }
               <span class="qty">{{ item.quantity }}</span>
             </div>
-            <span class="name">{{ item.product.productName }}</span>
+            <span class="name">{{ item.product.productName }}@if (item.variantName) { <span class="muted"> ({{ item.variantName }})</span> }</span>
             <span class="price">{{ item.quantity * item.product.productPrice | number:'1.2-2' }} KM</span>
           </div>
         }

@@ -47,7 +47,36 @@
             @if (invalid('stockQuantity')) { <span class="error-text">Unesite 0 ili više.</span> }
           </div>
         </div>
-        <span class="hint small muted">Sa zalihom 0 biljka ostaje vidljiva kao „Rasprodano“.</span>
+        @if (hasSizes) {
+          <span class="hint small muted">Cijena i zaliha se računaju iz veličina: {{ sizesSummary }}</span>
+        } @else {
+          <span class="hint small muted">Sa zalihom 0 biljka ostaje vidljiva kao „Rasprodano“.</span>
+        }
+      </div>
+
+      <div class="card">
+        <div class="sizes-head">
+          <h3 class="card-title">Veličine</h3>
+          <button type="button" class="btn btn-sm btn-soft" (click)="addVariant()" [disabled]="variants.length >= 10">
+            <app-icon name="plus" [size]="14" /> {{ hasSizes ? 'Dodaj veličinu' : 'Prodaje se u više veličina' }}
+          </button>
+        </div>
+        @if (!hasSizes) {
+          <p class="small muted">Npr. mala i velika biljka s različitim cijenama. Kupac bira veličinu prije dodavanja u košaricu.</p>
+        } @else {
+          <div class="variant-list" formArrayName="variants">
+            @for (v of variants.controls; track v; let i = $index) {
+              <div class="variant-row" [formGroupName]="i">
+                <input class="input v-name" formControlName="name" placeholder="Naziv, npr. Mala" aria-label="Naziv veličine" [class.invalid]="v.controls.name.invalid && v.controls.name.touched">
+                <button type="button" class="btn btn-icon btn-ghost v-del" (click)="removeVariant(i)" aria-label="Ukloni veličinu"><app-icon name="trash" [size]="16" /></button>
+                <label class="v-field"><span>Cijena (KM)</span>
+                  <input class="input" type="number" min="0" step="0.5" formControlName="price" [class.invalid]="v.controls.price.invalid && v.controls.price.touched"></label>
+                <label class="v-field"><span>Na stanju</span>
+                  <input class="input" type="number" min="0" step="1" formControlName="stockQuantity"></label>
+              </div>
+            }
+          </div>
+        }
       </div>
 
       <div class="card">

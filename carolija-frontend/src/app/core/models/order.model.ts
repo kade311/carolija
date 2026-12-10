@@ -3,6 +3,7 @@ export type OrderStatus = 'Pending' | 'Approved' | 'Shipped' | 'Delivered' | 'Ca
 export interface OrderItem {
   productId: number;
   productName: string;
+  variantName?: string | null;
   quantity: number;
   price: number;
   imageUrl?: string | null;

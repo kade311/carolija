@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { DecimalPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { Title } from '@angular/platform-browser';
-import { Product } from '../../../core/models/product.model';
+import { Product, ProductVariant } from '../../../core/models/product.model';
 import { ProductImage } from '../../../core/models/productimage.model';
 import { LIGHT_LABELS, WATERING_LABELS, errorMessage, mainImageOf } from '../../../core/models/labels';
 import { ProductService } from '../../../core/services/product.service';
@@ -52,8 +52,15 @@ export class ProductDetailsComponent {
   readonly adding = signal(false);
 
   readonly images = computed<ProductImage[]>(() => this.product()?.productImages ?? []);
-  readonly stock = computed(() => this.product()?.stockQuantity ?? 0);
-  readonly soldOut = computed(() => this.stock() <= 0);
+  readonly variants = computed<ProductVariant[]>(() => this.product()?.variants ?? []);
+  readonly selectedVariantId = signal<number | null>(null);
+  readonly selectedVariant = computed(() => this.variants().find(v => v.id === this.selectedVariantId()) ?? null);
+  readonly price = computed(() => this.selectedVariant()?.price ?? this.product()?.productPrice ?? 0);
+  /** Zaliha odabrane veličine, odnosno biljke ako nema veličina. */
+  readonly stock = computed(() => this.selectedVariant()?.stockQuantity ?? (this.variants().length ? 0 : this.product()?.stockQuantity ?? 0));
+  /** Rasprodano: biljka (sve veličine) nema zalihe. */
+  readonly soldOut = computed(() => (this.product()?.stockQuantity ?? 0) <= 0);
+  readonly sizeSoldOut = computed(() => !this.soldOut() && this.stock() <= 0);
   readonly maxQuantity = computed(() => Math.min(this.stock(), 100));
   readonly isFavorite = computed(() => {
     const p = this.product();
@@ -87,6 +94,9 @@ export class ProductDetailsComponent {
     this.productService.getProductById(id).subscribe({
       next: product => {
         this.product.set(product);
+        // Predodaberi prvu veličinu koja je na stanju.
+        const firstAvailable = product.variants?.find(v => v.stockQuantity > 0) ?? product.variants?.[0];
+        this.selectedVariantId.set(firstAvailable?.id ?? null);
         this.selectedImage.set(mainImageOf(product.productImages));
         this.title.setTitle(`${product.productName} · Čarolija`);
         this.loading.set(false);
@@ -98,6 +108,11 @@ export class ProductDetailsComponent {
         this.loading.set(false);
       }
     });
+  }
+
+  selectVariant(variant: ProductVariant): void {
+    this.selectedVariantId.set(variant.id);
+    this.setQuantity(this.quantity());
   }
 
   setQuantity(value: number): void {
@@ -112,11 +127,17 @@ export class ProductDetailsComponent {
       this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
       return;
     }
+    const variant = this.selectedVariant();
+    if (this.variants().length && !variant) {
+      this.toast.error('Odaberite veličinu.');
+      return;
+    }
     this.adding.set(true);
-    this.cartService.addItem(product.productId, this.quantity()).subscribe({
+    this.cartService.addItem(product.productId, this.quantity(), variant?.id).subscribe({
       next: () => {
         this.adding.set(false);
-        this.toast.success(`${product.productName} (${this.quantity()} kom.) je u košarici.`, { label: 'Košarica', link: '/cart' });
+        const label = variant ? `${product.productName}, ${variant.name}` : product.productName;
+        this.toast.success(`${label} (${this.quantity()} kom.) je u košarici.`, { label: 'Košarica', link: '/cart' });
       },
       error: err => {
         this.adding.set(false);

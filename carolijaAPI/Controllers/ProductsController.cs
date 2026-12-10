@@ -37,7 +37,7 @@ namespace carolijaAPI.Controllers
 
             var query = _context.Products.AsNoTracking().PubliclyVisible();
             query = ApplyProductFilters(query, categoryId, search, minPrice, maxPrice, petFriendly, lightRequirement, wateringRequirement, inStock);
-            query = ApplySorting(query, sortBy);
+            query = ApplySorting(query, sortBy, search);
 
             return Ok(await ToPagedResult(query, pageNumber, pageSize, cancellationToken));
         }
@@ -68,7 +68,7 @@ namespace carolijaAPI.Controllers
 
             var query = _context.Products.AsNoTracking().Where(p => p.CategoryID == categoryId);
             query = ApplyProductFilters(query, null, search, null, null, null, null, null, null);
-            query = ApplySorting(query, sortBy ?? "name_asc");
+            query = ApplySorting(query, sortBy ?? "name_asc", search);
 
             return Ok(await ToPagedResult(query, pageNumber, pageSize, cancellationToken));
         }
@@ -143,6 +143,11 @@ namespace carolijaAPI.Controllers
                 return BadRequest(new { message = "Odabrana kategorija ne postoji ili je obrisana." });
             }
 
+            if (!TryParseVariants(request.VariantsJson, out var variants, out var variantError))
+            {
+                return BadRequest(new { message = variantError });
+            }
+
             var now = DateTime.UtcNow;
             var product = new Product
             {
@@ -162,6 +167,16 @@ namespace carolijaAPI.Controllers
                 }
             };
 
+            if (variants.Count > 0)
+            {
+                for (var i = 0; i < variants.Count; i++)
+                {
+                    product.Variants.Add(new ProductVariant { Name = variants[i].Name, Price = variants[i].Price, StockQuantity = variants[i].StockQuantity, SortOrder = i });
+                }
+                product.ProductPrice = variants.Min(v => v.Price);
+                product.Inventories.First().StockQuantity = variants.Sum(v => v.StockQuantity);
+            }
+
             _context.Products.Add(product);
             await _context.SaveChangesAsync(cancellationToken);
 
@@ -173,10 +188,20 @@ namespace carolijaAPI.Controllers
         [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> UpdateProduct(int id, [FromForm] UpdateProductRequest request, CancellationToken cancellationToken)
         {
-            var product = await _context.Products.Include(p => p.Inventories).FirstOrDefaultAsync(p => p.ProductId == id, cancellationToken);
+            var product = await _context.Products.Include(p => p.Inventories).Include(p => p.Variants).FirstOrDefaultAsync(p => p.ProductId == id, cancellationToken);
             if (product == null)
             {
                 return NotFound();
+            }
+
+            if (!TryParseVariants(request.VariantsJson, out var variants, out var variantError))
+            {
+                return BadRequest(new { message = variantError });
+            }
+            var knownIds = product.Variants.Select(v => v.ProductVariantID).ToHashSet();
+            if (variants.Any(v => v.Id is int vid && !knownIds.Contains(vid)))
+            {
+                return BadRequest(new { message = "Veličina ne pripada ovoj biljci." });
             }
 
             if (request.CategoryId is int newCategoryId && newCategoryId != product.CategoryID)
@@ -196,14 +221,39 @@ namespace carolijaAPI.Controllers
             product.IsPetFriendly = request.IsPetFriendly;
             product.UpdatedAt = DateTime.UtcNow;
 
+            var stock = request.StockQuantity;
+            // Veličine: ažuriraj postojeće (po id-u), dodaj nove, obriši izbačene.
+            var keepIds = variants.Where(v => v.Id.HasValue).Select(v => v.Id!.Value).ToHashSet();
+            foreach (var removed in product.Variants.Where(v => !keepIds.Contains(v.ProductVariantID)).ToList())
+            {
+                _context.ProductVariants.Remove(removed);
+            }
+            for (var i = 0; i < variants.Count; i++)
+            {
+                var input = variants[i];
+                var entity = input.Id is int existingId
+                    ? product.Variants.First(v => v.ProductVariantID == existingId)
+                    : new ProductVariant();
+                entity.Name = input.Name;
+                entity.Price = input.Price;
+                entity.StockQuantity = input.StockQuantity;
+                entity.SortOrder = i;
+                if (input.Id is null) product.Variants.Add(entity);
+            }
+            if (variants.Count > 0)
+            {
+                product.ProductPrice = variants.Min(v => v.Price);
+                stock = variants.Sum(v => v.StockQuantity);
+            }
+
             var inventory = product.Inventories.FirstOrDefault();
             if (inventory is null)
             {
-                product.Inventories.Add(new Inventory { StockQuantity = request.StockQuantity, LastUpdated = DateTime.UtcNow });
+                product.Inventories.Add(new Inventory { StockQuantity = stock, LastUpdated = DateTime.UtcNow });
             }
             else
             {
-                inventory.StockQuantity = request.StockQuantity;
+                inventory.StockQuantity = stock;
                 inventory.LastUpdated = DateTime.UtcNow;
             }
 
@@ -257,6 +307,10 @@ namespace carolijaAPI.Controllers
         {
             var productExists = await _context.Products.AnyAsync(product => product.ProductId == id, cancellationToken);
             if (!productExists) return NotFound();
+            if (await _context.ProductVariants.AnyAsync(v => v.ProductID == id, cancellationToken))
+            {
+                return BadRequest(new { message = "Ova biljka ima veličine — zalihu mijenjajte u uređivanju biljke." });
+            }
 
             var inventory = await _context.Inventories.FirstOrDefaultAsync(item => item.ProductID == id, cancellationToken);
             if (inventory is null)
@@ -344,9 +398,14 @@ namespace carolijaAPI.Controllers
                     if (isNpgsql)
                     {
                         // ILIKE: case-insensitive pretraga bez ToLower() nad svakim redom.
+                        // Za riječi od 4+ slova dodatno trigram sličnost (pg_trgm), pa i pogrešno
+                        // napisani nazivi ("sieboldina", "francess") pronalaze biljku.
                         var pattern = $"%{EscapeLike(word)}%";
+                        var fuzzy = word.Length >= MinFuzzyWordLength;
+                        var lowerWord = word.ToLowerInvariant();
                         query = query.Where(p => EF.Functions.ILike(p.ProductName, pattern) ||
-                                                 (p.ProductDescription != null && EF.Functions.ILike(p.ProductDescription, pattern)));
+                                                 (p.ProductDescription != null && EF.Functions.ILike(p.ProductDescription, pattern)) ||
+                                                 (fuzzy && EF.Functions.TrigramsWordSimilarity(lowerWord, p.ProductName.ToLower()) >= FuzzyThreshold));
                     }
                     else
                     {
@@ -389,11 +448,55 @@ namespace carolijaAPI.Controllers
             return query;
         }
 
+        public const int MaxVariants = 10;
+
+        /// <summary>Parsira i validira JSON listu veličina iz forme.</summary>
+        public static bool TryParseVariants(string? json, out List<VariantInput> variants, out string? error)
+        {
+            variants = new List<VariantInput>();
+            error = null;
+            if (string.IsNullOrWhiteSpace(json)) return true;
+
+            try
+            {
+                variants = System.Text.Json.JsonSerializer.Deserialize<List<VariantInput>>(json,
+                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new List<VariantInput>();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                error = "Veličine nisu u ispravnom formatu.";
+                return false;
+            }
+
+            foreach (var v in variants) v.Name = (v.Name ?? string.Empty).Trim();
+
+            if (variants.Count > MaxVariants) error = $"Najviše {MaxVariants} veličina po biljci.";
+            else if (variants.Any(v => v.Name.Length == 0 || v.Name.Length > 50)) error = "Svaka veličina mora imati naziv (do 50 znakova).";
+            else if (variants.Any(v => v.Price <= 0 || v.Price > 9999999)) error = "Cijena svake veličine mora biti veća od 0.";
+            else if (variants.Any(v => v.StockQuantity < 0)) error = "Zaliha ne može biti negativna.";
+            else if (variants.GroupBy(v => v.Name.ToLowerInvariant()).Any(g => g.Count() > 1)) error = "Nazivi veličina se ne smiju ponavljati.";
+            else if (variants.Where(v => v.Id.HasValue).GroupBy(v => v.Id).Any(g => g.Count() > 1)) error = "Veličina je navedena dvaput.";
+
+            return error is null;
+        }
+
         private static string EscapeLike(string value) =>
             value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
-        private static IQueryable<Product> ApplySorting(IQueryable<Product> query, string? sortBy)
+        public const double FuzzyThreshold = 0.5;
+        public const int MinFuzzyWordLength = 4;
+
+        private IQueryable<Product> ApplySorting(IQueryable<Product> query, string? sortBy, string? search = null)
         {
+            // Uz pretragu, podrazumijevano (ili "relevance") sortiranje je po sličnosti naziva.
+            if (!string.IsNullOrWhiteSpace(search) && (string.IsNullOrEmpty(sortBy) || sortBy == "relevance") && _context.Database.IsNpgsql())
+            {
+                var term = search.Trim().ToLowerInvariant();
+                return query
+                    .OrderByDescending(p => EF.Functions.TrigramsWordSimilarity(term, p.ProductName.ToLower()))
+                    .ThenBy(p => p.ProductName);
+            }
+
             return sortBy switch
             {
                 "price_asc" => query.OrderBy(p => p.ProductPrice).ThenBy(p => p.ProductId),

@@ -12,3 +12,5 @@
   .spinner { width: 16px; height: 16px; border-width: 2px; } }
 .actions { white-space: nowrap; text-align: right; .danger:hover { color: var(--red); background: var(--red-soft); } }
 @media (max-width: 600px) { .toolbar { flex-direction: column; .search { max-width: none; } } }
+
+.sizes-stock { white-space: nowrap; font-weight: 600; color: var(--ink); &.low { color: var(--terracotta-dark); } }

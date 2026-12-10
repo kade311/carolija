@@ -33,6 +33,7 @@ export class ProductCardComponent {
   readonly lowStock = computed(() => !this.soldOut() && this.product().stockQuantity <= 3);
   readonly isNew = computed(() => Date.now() - new Date(this.product().createdAt).getTime() < NEW_PRODUCT_DAYS * 86400000);
   readonly isFavorite = computed(() => this.favorites.ids().has(this.product().productId));
+  readonly hasSizes = computed(() => (this.product().variants?.length ?? 0) > 0);
   readonly lightLabel = computed(() => LIGHT_LABELS[this.product().lightRequirement] ?? this.product().lightRequirement);
   readonly waterLabel = computed(() => WATERING_LABELS[this.product().wateringRequirement] ?? this.product().wateringRequirement);
 
@@ -54,6 +55,11 @@ export class ProductCardComponent {
     event.stopPropagation();
     if (!this.auth.isAuthenticated()) {
       this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
+      return;
+    }
+    if (this.hasSizes()) {
+      // Biljka s veličinama: kupac bira veličinu na stranici biljke.
+      this.router.navigate(['/products', this.product().productId]);
       return;
     }
     this.adding.set(true);

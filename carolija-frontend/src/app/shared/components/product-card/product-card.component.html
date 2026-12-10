@@ -23,10 +23,16 @@
     </button>
 
     @if (!soldOut()) {
-      <button type="button" class="quick-add" aria-label="Dodaj u košaricu" (click)="addToCart($event)" [disabled]="adding()">
-        @if (adding()) { <span class="spinner"></span> } @else { <app-icon name="plus" [size]="16" /> }
-        Dodaj<span class="qa-long">u košaricu</span>
-      </button>
+      @if (hasSizes()) {
+        <button type="button" class="quick-add" aria-label="Odaberi veličinu" (click)="addToCart($event)">
+          <app-icon name="sliders" [size]="16" /> Odaberi<span class="qa-long">veličinu</span>
+        </button>
+      } @else {
+        <button type="button" class="quick-add" aria-label="Dodaj u košaricu" (click)="addToCart($event)" [disabled]="adding()">
+          @if (adding()) { <span class="spinner"></span> } @else { <app-icon name="plus" [size]="16" /> }
+          Dodaj<span class="qa-long">u košaricu</span>
+        </button>
+      }
     }
   </div>
 
@@ -38,6 +44,7 @@
       <span [title]="waterLabel()"><app-icon name="droplet" [size]="15" /></span>
       @if (product().isPetFriendly) { <span title="Sigurno za kućne ljubimce"><app-icon name="paw" [size]="15" /></span> }
     </div>
-    <span class="price">{{ product().productPrice | number:'1.2-2' }} KM</span>
+    <span class="price">@if (hasSizes()) { <small class="from">od</small> }{{ product().productPrice | number:'1.2-2' }} KM</span>
+    @if (hasSizes()) { <span class="sizes">{{ product().variants!.length }} {{ product().variants!.length < 5 ? 'veličine' : 'veličina' }}</span> }
   </div>
 </a>

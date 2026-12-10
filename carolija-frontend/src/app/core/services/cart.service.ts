@@ -32,16 +32,17 @@ export class CartService {
     return this.http.get<Cart>(this.apiUrl).pipe(tap(cart => this.state.set(cart)));
   }
 
-  addItem(productId: number, quantity = 1): Observable<Cart> {
-    return this.http.post<Cart>(`${this.apiUrl}/items`, { productId, quantity }).pipe(tap(cart => this.state.set(cart)));
+  addItem(productId: number, quantity = 1, variantId?: number | null): Observable<Cart> {
+    return this.http.post<Cart>(`${this.apiUrl}/items`, { productId, quantity, variantId: variantId ?? null }).pipe(tap(cart => this.state.set(cart)));
   }
 
-  updateItem(productId: number, quantity: number): Observable<Cart> {
-    return this.http.put<Cart>(`${this.apiUrl}/items/${productId}`, { productId, quantity }).pipe(tap(cart => this.state.set(cart)));
+  /** itemId = id stavke košarice (ista biljka u dvije veličine su dvije stavke). */
+  updateItem(itemId: number, quantity: number): Observable<Cart> {
+    return this.http.put<Cart>(`${this.apiUrl}/items/${itemId}`, { quantity }).pipe(tap(cart => this.state.set(cart)));
   }
 
-  removeItem(productId: number): Observable<Cart> {
-    return this.http.delete<Cart>(`${this.apiUrl}/items/${productId}`).pipe(tap(cart => this.state.set(cart)));
+  removeItem(itemId: number): Observable<Cart> {
+    return this.http.delete<Cart>(`${this.apiUrl}/items/${itemId}`).pipe(tap(cart => this.state.set(cart)));
   }
 
   clearLocal(): void {

@@ -18,6 +18,7 @@ namespace carolijaAPI
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
         public DbSet<Inventory> Inventories { get; set; }
+        public DbSet<ProductVariant> ProductVariants { get; set; }
         public DbSet<UserProfile> UserProfiles { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
 
@@ -66,7 +67,9 @@ namespace carolijaAPI
 
             modelBuilder.Entity<CartItem>(item =>
             {
-                item.HasIndex(i => new { i.CartID, i.ProductID }).IsUnique();
+                // NULLS NOT DISTINCT: proizvod bez veličine se ne smije pojaviti dvaput u istoj košarici.
+                item.HasIndex(i => new { i.CartID, i.ProductID, i.VariantID }).IsUnique().AreNullsDistinct(false);
+                item.HasOne(i => i.Variant).WithMany().HasForeignKey(i => i.VariantID).OnDelete(DeleteBehavior.Cascade);
                 item.ToTable(t => t.HasCheckConstraint("CK_CartItems_Quantity_Positive", "\"Quantity\" > 0"));
             });
 
@@ -85,7 +88,20 @@ namespace carolijaAPI
                     .WithMany()
                     .HasForeignKey(oi => oi.ProductID)
                     .OnDelete(DeleteBehavior.Restrict);
+                item.HasOne(oi => oi.Variant).WithMany().HasForeignKey(oi => oi.VariantID).OnDelete(DeleteBehavior.SetNull);
                 item.ToTable(t => t.HasCheckConstraint("CK_OrderItems_Quantity_Positive", "\"Quantity\" > 0"));
+            });
+
+            modelBuilder.Entity<ProductVariant>(variant =>
+            {
+                variant.Property(v => v.Price).HasPrecision(18, 2);
+                variant.HasOne(v => v.Product).WithMany(p => p.Variants).HasForeignKey(v => v.ProductID).OnDelete(DeleteBehavior.Cascade);
+                variant.HasIndex(v => new { v.ProductID, v.SortOrder });
+                variant.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_ProductVariants_Price_Positive", "\"Price\" > 0");
+                    t.HasCheckConstraint("CK_ProductVariants_Stock_NonNegative", "\"StockQuantity\" >= 0");
+                });
             });
 
             modelBuilder.Entity<RefreshToken>(token =>

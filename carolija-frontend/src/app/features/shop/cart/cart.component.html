@@ -27,14 +27,15 @@
         @if (problems().length > 0) {
           <div class="alert alert-warning"><app-icon name="alert" /> Neke biljke više nisu dostupne u traženoj količini. Prilagodite ili uklonite označene stavke.</div>
         }
-        @for (item of cart().items; track item.productId) {
-          <article class="cart-item" [class.problem]="!item.product.available || item.quantity > item.product.stockQuantity" [class.busy]="busy() === item.productId">
+        @for (item of cart().items; track item.itemId) {
+          <article class="cart-item" [class.problem]="!item.product.available || item.quantity > item.product.stockQuantity" [class.busy]="busy() === item.itemId">
             <a [routerLink]="['/products', item.productId]" class="thumb">
               @if (item.product.imageUrl) { <img [src]="item.product.imageUrl" [alt]="item.product.productName"> }
               @else { <app-icon name="leaf" [size]="28" /> }
             </a>
             <div class="item-main">
               <a [routerLink]="['/products', item.productId]" class="name">{{ item.product.productName }}</a>
+              @if (item.variantName) { <span class="badge badge-neutral variant">Veličina: {{ item.variantName }}</span> }
               <span class="unit muted small">{{ item.product.productPrice | number:'1.2-2' }} KM / kom.</span>
               @if (!item.product.available || item.product.stockQuantity <= 0) {
                 <span class="badge badge-danger">Nije dostupno</span>
@@ -43,12 +44,12 @@
               }
             </div>
             <div class="stepper">
-              <button type="button" (click)="change(item, item.quantity - 1)" [disabled]="item.quantity <= 1 || busy() === item.productId" aria-label="Smanji"><app-icon name="minus" [size]="14" /></button>
+              <button type="button" (click)="change(item, item.quantity - 1)" [disabled]="item.quantity <= 1 || busy() === item.itemId" aria-label="Smanji"><app-icon name="minus" [size]="14" /></button>
               <input type="number" [value]="item.quantity" (change)="change(item, +$any($event.target).value)" min="1" [max]="maxFor(item)" aria-label="Količina">
-              <button type="button" (click)="change(item, item.quantity + 1)" [disabled]="item.quantity >= maxFor(item) || busy() === item.productId" aria-label="Povećaj"><app-icon name="plus" [size]="14" /></button>
+              <button type="button" (click)="change(item, item.quantity + 1)" [disabled]="item.quantity >= maxFor(item) || busy() === item.itemId" aria-label="Povećaj"><app-icon name="plus" [size]="14" /></button>
             </div>
             <strong class="line-total price">{{ item.quantity * item.product.productPrice | number:'1.2-2' }} KM</strong>
-            <button type="button" class="btn btn-icon btn-ghost remove" (click)="remove(item)" aria-label="Ukloni" [disabled]="busy() === item.productId"><app-icon name="trash" [size]="18" /></button>
+            <button type="button" class="btn btn-icon btn-ghost remove" (click)="remove(item)" aria-label="Ukloni" [disabled]="busy() === item.itemId"><app-icon name="trash" [size]="18" /></button>
           </article>
         }
       </div>

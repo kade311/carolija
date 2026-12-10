@@ -41,6 +41,7 @@ public class OrdersController : ControllerBase
                 {
                     productId = i.ProductID,
                     productName = i.ProductName != "" ? i.ProductName : i.Product.ProductName,
+                    variantName = i.VariantName,
                     quantity = i.Quantity,
                     price = i.PriceAtPurchase,
                     imageUrl = i.Product.ProductImages.OrderByDescending(x => x.IsMain).ThenBy(x => x.ImageID).Select(x => x.ImageUrl).FirstOrDefault()
@@ -51,19 +52,58 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(CheckoutRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Create(CheckoutRequest request, [FromServices] carolijaAPI.Services.OrderNotificationService notifications, CancellationToken cancellationToken)
+    {
+        int? orderId = null;
+        var result = await InRetryableTransactionAsync(async () =>
+        {
+            var (res, id) = await CreateCoreAsync(request, cancellationToken);
+            orderId = id;
+            return res;
+        });
+        if (orderId is int placed) await notifications.OrderPlacedAsync(placed, CancellationToken.None);
+        return result;
+    }
+
+    /// <summary>
+    /// EnableRetryOnFailure ne dozvoljava ručne transakcije van execution strategy-ja:
+    /// cijela transakcija se izvršava kao jedna cjelina koja se može ponoviti pri prolaznoj grešci baze.
+    /// </summary>
+    private Task<IActionResult> InRetryableTransactionAsync(Func<Task<IActionResult>> work)
+    {
+        var strategy = _context.Database.CreateExecutionStrategy();
+        return strategy.ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+            return await work();
+        });
+    }
+
+    private async Task<(IActionResult Result, int? OrderId)> CreateCoreAsync(CheckoutRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
 
         var cart = await _context.Carts
             .Include(c => c.CartItems).ThenInclude(i => i.Product).ThenInclude(p => p.Category)
+            .Include(c => c.CartItems).ThenInclude(i => i.Variant)
             .FirstOrDefaultAsync(c => c.UserID == UserId, cancellationToken);
-        if (cart is null || cart.CartItems.Count == 0) return BadRequest(new { message = "Košarica je prazna." });
+        if (cart is null || cart.CartItems.Count == 0) return (BadRequest(new { message = "Košarica je prazna." }), null);
 
         var unavailable = cart.CartItems.FirstOrDefault(i => !i.Product.Available || i.Product.Category.IsDeleted);
         if (unavailable is not null)
         {
-            return BadRequest(new { message = $"Proizvod \"{unavailable.Product.ProductName}\" više nije dostupan. Uklonite ga iz košarice." });
+            return (BadRequest(new { message = $"Proizvod \"{unavailable.Product.ProductName}\" više nije dostupan. Uklonite ga iz košarice." }), null);
+        }
+
+        // Stavka bez veličine za proizvod koji je u međuvremenu dobio veličine.
+        var noVariantProductIds = cart.CartItems.Where(i => i.VariantID == null).Select(i => i.ProductID).ToList();
+        var missingVariant = await _context.ProductVariants
+            .Where(v => noVariantProductIds.Contains(v.ProductID))
+            .Select(v => v.Product.ProductName)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (missingVariant is not null)
+        {
+            return (BadRequest(new { message = $"Za \"{missingVariant}\" odaberite veličinu (uklonite biljku iz košarice i dodajte je ponovo)." }), null);
         }
 
         var now = DateTime.UtcNow;
@@ -82,6 +122,19 @@ public class OrdersController : ControllerBase
 
         foreach (var item in cart.CartItems)
         {
+            if (item.VariantID is int variantId)
+            {
+                // Zaliha veličine (atomično); zbirna zaliha proizvoda se umanjuje ispod.
+                var variantUpdated = await _context.ProductVariants
+                    .Where(v => v.ProductVariantID == variantId && v.StockQuantity >= item.Quantity)
+                    .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity - item.Quantity), cancellationToken);
+                if (variantUpdated == 0)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return (BadRequest(new { message = $"Nema dovoljno zalihe za: {item.Product.ProductName} ({item.Variant!.Name})." }), null);
+                }
+            }
+
             // Atomicno umanjenje zalihe: uspijeva samo ako ima dovoljno na stanju (bez race condition-a).
             var hasInventory = await _context.Inventories.AnyAsync(i => i.ProductID == item.ProductID, cancellationToken);
             if (hasInventory)
@@ -95,7 +148,7 @@ public class OrdersController : ControllerBase
                 if (updated == 0)
                 {
                     await transaction.RollbackAsync(cancellationToken);
-                    return BadRequest(new { message = $"Nema dovoljno zalihe za proizvod: {item.Product.ProductName}." });
+                    return (BadRequest(new { message = $"Nema dovoljno zalihe za proizvod: {item.Product.ProductName}." }), null);
                 }
             }
 
@@ -103,8 +156,10 @@ public class OrdersController : ControllerBase
             {
                 ProductID = item.ProductID,
                 ProductName = item.Product.ProductName,
+                VariantID = item.VariantID,
+                VariantName = item.Variant?.Name,
                 Quantity = item.Quantity,
-                PriceAtPurchase = item.Product.ProductPrice
+                PriceAtPurchase = item.Variant?.Price ?? item.Product.ProductPrice
             });
         }
 
@@ -131,11 +186,18 @@ public class OrdersController : ControllerBase
 
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return Ok(new { orderId = order.OrderID, totalAmount = order.TotalAmount });
+        return (Ok(new { orderId = order.OrderID, totalAmount = order.TotalAmount }), order.OrderID);
     }
 
     [HttpPost("{id:int}/cancel")]
-    public async Task<IActionResult> Cancel(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Cancel(int id, [FromServices] carolijaAPI.Services.OrderNotificationService notifications, CancellationToken cancellationToken)
+    {
+        var result = await InRetryableTransactionAsync(() => CancelCoreAsync(id, cancellationToken));
+        if (result is OkObjectResult) await notifications.CanceledByCustomerAsync(id, CancellationToken.None);
+        return result;
+    }
+
+    private async Task<IActionResult> CancelCoreAsync(int id, CancellationToken cancellationToken)
     {
         var order = await _context.Orders.Include(o => o.OrderItems)
             .FirstOrDefaultAsync(o => o.OrderID == id && o.UserID == UserId, cancellationToken);
@@ -213,6 +275,7 @@ public class OrdersController : ControllerBase
                 {
                     productId = i.ProductID,
                     productName = i.ProductName != "" ? i.ProductName : i.Product.ProductName,
+                    variantName = i.VariantName,
                     quantity = i.Quantity,
                     price = i.PriceAtPurchase
                 })
@@ -224,21 +287,34 @@ public class OrdersController : ControllerBase
 
     [HttpPut("{id:int}/status")]
     [Authorize(Roles = Roles.Admin)]
-    public async Task<IActionResult> UpdateStatus(int id, [FromBody] OrderStatusRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> UpdateStatus(int id, [FromBody] OrderStatusRequest request, [FromServices] carolijaAPI.Services.OrderNotificationService notifications, CancellationToken cancellationToken)
+    {
+        var changed = false;
+        var result = await InRetryableTransactionAsync(async () =>
+        {
+            var (res, didChange) = await UpdateStatusCoreAsync(id, request, cancellationToken);
+            changed = didChange;
+            return res;
+        });
+        if (changed) await notifications.StatusChangedAsync(id, CancellationToken.None);
+        return result;
+    }
+
+    private async Task<(IActionResult Result, bool Changed)> UpdateStatusCoreAsync(int id, OrderStatusRequest request, CancellationToken cancellationToken)
     {
         if (!OrderStatuses.All.Contains(request.Status))
         {
-            return BadRequest(new { message = "Status narudžbe nije validan." });
+            return (BadRequest(new { message = "Status narudžbe nije validan." }), false);
         }
 
         var order = await _context.Orders.Include(o => o.OrderItems)
             .FirstOrDefaultAsync(o => o.OrderID == id, cancellationToken);
-        if (order is null) return NotFound();
-        if (order.Status == request.Status) return Ok(new { orderId = order.OrderID, status = order.Status });
+        if (order is null) return (NotFound(), false);
+        if (order.Status == request.Status) return (Ok(new { orderId = order.OrderID, status = order.Status }), false);
 
         if (order.Status == OrderStatuses.Canceled)
         {
-            return BadRequest(new { message = "Otkazana narudžba se ne može ponovo aktivirati." });
+            return (BadRequest(new { message = "Otkazana narudžba se ne može ponovo aktivirati." }), false);
         }
 
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
@@ -252,7 +328,7 @@ public class OrdersController : ControllerBase
         order.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return Ok(new { orderId = order.OrderID, status = order.Status });
+        return (Ok(new { orderId = order.OrderID, status = order.Status }), true);
     }
 
     [HttpGet("admin/summary")]
@@ -333,6 +409,12 @@ public class OrdersController : ControllerBase
         var now = DateTime.UtcNow;
         foreach (var item in order.OrderItems)
         {
+            if (item.VariantID is int variantId)
+            {
+                await _context.ProductVariants
+                    .Where(v => v.ProductVariantID == variantId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity + item.Quantity), cancellationToken);
+            }
             await _context.Inventories
                 .Where(i => i.ProductID == item.ProductID)
                 .ExecuteUpdateAsync(s => s

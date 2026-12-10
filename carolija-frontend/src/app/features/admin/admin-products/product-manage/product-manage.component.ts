@@ -1,5 +1,5 @@
 import { Component, OnInit, inject, input, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormArray, FormBuilder, FormGroup, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ProductService } from '../../../../core/services/product.service';
 import { CategoryService } from '../../../../core/services/category.service';
@@ -7,6 +7,13 @@ import { ToastService } from '../../../../core/services/toast.service';
 import { Category } from '../../../../core/models/category.model';
 import { errorMessage } from '../../../../core/models/labels';
 import { IconComponent } from '../../../../shared/components/icon/icon.component';
+
+interface VariantForm {
+  id: FormControl<number | null>;
+  name: FormControl<string>;
+  price: FormControl<number | null>;
+  stockQuantity: FormControl<number>;
+}
 
 @Component({
   selector: 'app-product-manage',
@@ -50,8 +57,68 @@ export class ProductManageComponent implements OnInit {
     lightRequirement: ['Indirect'],
     wateringRequirement: ['Moderate'],
     isPetFriendly: [false],
-    description: ['', [Validators.maxLength(2000)]]
+    description: ['', [Validators.maxLength(2000)]],
+    variants: this.fb.array<FormGroup<VariantForm>>([])
   });
+
+  get variants(): FormArray<FormGroup<VariantForm>> {
+    return this.form.controls.variants;
+  }
+
+  get hasSizes(): boolean {
+    return this.variants.length > 0;
+  }
+
+  private variantGroup(v?: { id?: number | null; name: string; price: number; stockQuantity: number }): FormGroup<VariantForm> {
+    return new FormGroup<VariantForm>({
+      id: new FormControl<number | null>(v?.id ?? null),
+      name: new FormControl(v?.name ?? '', { nonNullable: true, validators: [Validators.required, Validators.maxLength(50)] }),
+      price: new FormControl<number | null>(v?.price ?? null, [Validators.required, Validators.min(0.01)]),
+      stockQuantity: new FormControl(v?.stockQuantity ?? 0, { nonNullable: true, validators: [Validators.required, Validators.min(0)] })
+    });
+  }
+
+  addVariant(): void {
+    if (this.variants.length >= 10) return;
+    if (this.variants.length === 0) {
+      // Prva veličina preuzima trenutnu cijenu i zalihu biljke.
+      const v = this.form.getRawValue();
+      this.variants.push(this.variantGroup({ name: 'Mala', price: Number(v.price) || 0, stockQuantity: Number(v.stockQuantity) || 0 }));
+      this.variants.push(this.variantGroup({ name: 'Velika', price: (Number(v.price) || 0) + 4, stockQuantity: 0 }));
+    } else {
+      this.variants.push(this.variantGroup());
+    }
+    this.syncSimpleFields();
+    this.form.markAsDirty();
+  }
+
+  removeVariant(index: number): void {
+    const removed = this.variants.at(index).getRawValue();
+    this.variants.removeAt(index);
+    if (this.variants.length === 0) {
+      // Zadnja veličina obrisana: biljka ponovo ima jednu cijenu/zalihu.
+      this.form.controls.price.setValue(removed.price);
+      this.form.controls.stockQuantity.setValue(removed.stockQuantity);
+    }
+    this.syncSimpleFields();
+    this.form.markAsDirty();
+  }
+
+  /** Sa veličinama, cijena i zaliha biljke se računaju iz veličina (polja se zaključaju). */
+  private syncSimpleFields(): void {
+    const price = this.form.controls.price;
+    const stock = this.form.controls.stockQuantity;
+    if (this.hasSizes) { price.disable({ emitEvent: false }); stock.disable({ emitEvent: false }); }
+    else { price.enable({ emitEvent: false }); stock.enable({ emitEvent: false }); }
+  }
+
+  get sizesSummary(): string {
+    const list = this.variants.getRawValue().filter(v => Number(v.price) > 0);
+    if (!list.length) return '';
+    const min = Math.min(...list.map(v => Number(v.price)));
+    const total = list.reduce((s, v) => s + (Number(v.stockQuantity) || 0), 0);
+    return `Od ${min.toFixed(2).replace('.', ',')} KM · ukupno ${total} kom.`;
+  }
 
   ngOnInit(): void {
     this.categoryService.getCategoriesAdmin().subscribe({ next: cats => this.categories.set(cats.filter(c => !c.isDeleted)) });
@@ -72,6 +139,9 @@ export class ProductManageComponent implements OnInit {
             isPetFriendly: p.isPetFriendly,
             description: p.productDescription ?? ''
           });
+          this.variants.clear();
+          (p.variants ?? []).forEach(v => this.variants.push(this.variantGroup(v)));
+          this.syncSimpleFields();
           this.loading.set(false);
         },
         error: () => {
@@ -99,6 +169,16 @@ export class ProductManageComponent implements OnInit {
       return;
     }
     const value = this.form.getRawValue();
+    const variants = value.variants.map(v => ({
+      id: v.id,
+      name: v.name.trim(),
+      price: Number(v.price),
+      stockQuantity: Math.floor(Number(v.stockQuantity))
+    }));
+    if (variants.length) {
+      value.price = Math.min(...variants.map(v => v.price));
+      value.stockQuantity = variants.reduce((s, v) => s + v.stockQuantity, 0);
+    }
     const payload = {
       name: value.name.trim(),
       description: value.description,
@@ -107,7 +187,8 @@ export class ProductManageComponent implements OnInit {
       lightRequirement: value.lightRequirement,
       wateringRequirement: value.wateringRequirement,
       isPetFriendly: value.isPetFriendly,
-      stockQuantity: Math.floor(Number(value.stockQuantity))
+      stockQuantity: Math.floor(Number(value.stockQuantity)),
+      variants
     };
 
     this.submitting.set(true);

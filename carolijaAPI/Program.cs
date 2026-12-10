@@ -65,6 +65,10 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddHttpClient<ImgBBService>();
 builder.Services.AddHttpClient<CloudinaryService>(c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddScoped<ImageStorageService>();
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+builder.Services.AddSingleton<EmailQueue>();
+builder.Services.AddHostedService<EmailSenderService>();
+builder.Services.AddScoped<OrderNotificationService>();
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<TurnstileService>();
 builder.Services.AddSingleton<GoogleTokenValidator>();

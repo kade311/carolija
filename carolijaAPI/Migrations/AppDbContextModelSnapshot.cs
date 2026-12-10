@@ -275,12 +275,19 @@ namespace carolijaAPI.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("VariantID")
+                        .HasColumnType("integer");
+
                     b.HasKey("CartItemID");
 
                     b.HasIndex("ProductID");
 
-                    b.HasIndex("CartID", "ProductID")
+                    b.HasIndex("VariantID");
+
+                    b.HasIndex("CartID", "ProductID", "VariantID")
                         .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("CartID", "ProductID", "VariantID"), false);
 
                     b.ToTable("CartItems", t =>
                         {
@@ -462,11 +469,20 @@ namespace carolijaAPI.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("VariantID")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("VariantName")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("OrderItemID");
 
                     b.HasIndex("OrderID");
 
                     b.HasIndex("ProductID");
+
+                    b.HasIndex("VariantID");
 
                     b.ToTable("OrderItems", t =>
                         {
@@ -558,6 +574,44 @@ namespace carolijaAPI.Migrations
                     b.HasIndex("ProductID");
 
                     b.ToTable("ProductImages");
+                });
+
+            modelBuilder.Entity("carolijaAPI.Models.ProductVariant", b =>
+                {
+                    b.Property<int>("ProductVariantID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("ProductVariantID"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("ProductID")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StockQuantity")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ProductVariantID");
+
+                    b.HasIndex("ProductID", "SortOrder");
+
+                    b.ToTable("ProductVariants", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductVariants_Price_Positive", "\"Price\" > 0");
+
+                            t.HasCheckConstraint("CK_ProductVariants_Stock_NonNegative", "\"StockQuantity\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("carolijaAPI.Models.RefreshToken", b =>
@@ -720,9 +774,16 @@ namespace carolijaAPI.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("carolijaAPI.Models.ProductVariant", "Variant")
+                        .WithMany()
+                        .HasForeignKey("VariantID")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.Navigation("Cart");
 
                     b.Navigation("Product");
+
+                    b.Navigation("Variant");
                 });
 
             modelBuilder.Entity("carolijaAPI.Models.Favorite", b =>
@@ -780,9 +841,16 @@ namespace carolijaAPI.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("carolijaAPI.Models.ProductVariant", "Variant")
+                        .WithMany()
+                        .HasForeignKey("VariantID")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Order");
 
                     b.Navigation("Product");
+
+                    b.Navigation("Variant");
                 });
 
             modelBuilder.Entity("carolijaAPI.Models.Product", b =>
@@ -800,6 +868,17 @@ namespace carolijaAPI.Migrations
                 {
                     b.HasOne("carolijaAPI.Models.Product", "Product")
                         .WithMany("ProductImages")
+                        .HasForeignKey("ProductID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("carolijaAPI.Models.ProductVariant", b =>
+                {
+                    b.HasOne("carolijaAPI.Models.Product", "Product")
+                        .WithMany("Variants")
                         .HasForeignKey("ProductID")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -854,6 +933,8 @@ namespace carolijaAPI.Migrations
                     b.Navigation("Inventories");
 
                     b.Navigation("ProductImages");
+
+                    b.Navigation("Variants");
                 });
 #pragma warning restore 612, 618
         }

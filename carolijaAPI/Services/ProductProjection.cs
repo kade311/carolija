@@ -31,6 +31,17 @@ public static class ProductProjection
                 ImageUrl = img.ImageUrl,
                 IsMain = img.IsMain
             })
+            .ToList(),
+        Variants = p.Variants
+            .OrderBy(v => v.SortOrder)
+            .ThenBy(v => v.ProductVariantID)
+            .Select(v => new ProductVariantDto
+            {
+                Id = v.ProductVariantID,
+                Name = v.Name,
+                Price = v.Price,
+                StockQuantity = v.StockQuantity
+            })
             .ToList()
     };
 

@@ -35,3 +35,6 @@ h3 { font-family: var(--font-body); font-size: 1rem; font-weight: 600; margin: 0
 .care { display: flex; gap: .4rem; color: var(--green-600); margin: .2rem 0;
   span { width: 26px; height: 26px; border-radius: 50%; background: var(--sage-50); display: grid; place-items: center; } }
 .price { font-size: 1.1rem; }
+
+.price .from { font-family: var(--font-body); font-size: .8rem; font-weight: 500; color: var(--muted); margin-right: .25rem; }
+.sizes { font-size: .78rem; color: var(--muted); }

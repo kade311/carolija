@@ -89,7 +89,7 @@ export class ShopComponent implements OnInit, AfterViewInit, OnDestroy {
           this.error.set(false);
         }),
         switchMap(({ append }) =>
-          this.productService.getProducts({ ...this.filters, pageNumber: append ? this.page + 1 : 1, pageSize: PAGE_SIZE }).pipe(
+          this.productService.getProducts({ ...this.filters, sortBy: this.effectiveSort, pageNumber: append ? this.page + 1 : 1, pageSize: PAGE_SIZE }).pipe(
             catchError(() => {
               this.error.set(true);
               return of(null as PagedResult<Product> | null);
@@ -139,6 +139,11 @@ export class ShopComponent implements OnInit, AfterViewInit, OnDestroy {
   get activeFilterCount(): number {
     const f = this.filters;
     return [f.categoryId, f.minPrice != null, f.maxPrice != null, f.lightRequirement, f.wateringRequirement, f.petFriendly, f.inStock].filter(Boolean).length;
+  }
+
+  /** Uz pretragu i podrazumijevano sortiranje, najsličniji nazivi idu prvi (tolerantno na greške u kucanju). */
+  get effectiveSort(): string {
+    return this.filters.search?.trim() && this.filters.sortBy === DEFAULT_FILTERS.sortBy ? 'relevance' : (this.filters.sortBy ?? DEFAULT_FILTERS.sortBy!);
   }
 
   get selectedCategoryName(): string {

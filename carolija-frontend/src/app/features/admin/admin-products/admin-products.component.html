@@ -52,12 +52,18 @@
                 @if (!p.productImages?.length) { <span class="badge badge-warning">bez slike</span> }
               </div>
             </td>
-            <td class="nowrap">{{ p.productPrice | number:'1.2-2' }} KM</td>
+            <td class="nowrap">@if (p.variants?.length) { <span class="muted small">od </span> }{{ p.productPrice | number:'1.2-2' }} KM</td>
             <td>
-              <div class="stock" [class.low]="p.stockQuantity <= 2">
-                <input #stockInput type="number" min="0" class="input" [value]="p.stockQuantity" (keydown.enter)="stockInput.blur()" (blur)="updateStock(p, stockInput.value)" [disabled]="savingStock() === p.productId" aria-label="Zaliha">
-                @if (savingStock() === p.productId) { <span class="spinner"></span> }
-              </div>
+              @if (p.variants?.length) {
+                <a [routerLink]="['/admin/products/edit', p.productId]" class="sizes-stock" [class.low]="p.stockQuantity <= 2" title="Zaliha po veličinama — uredite biljku">
+                  {{ p.stockQuantity }} kom. <span class="muted small">({{ p.variants!.length }} vel.)</span>
+                </a>
+              } @else {
+                <div class="stock" [class.low]="p.stockQuantity <= 2">
+                  <input #stockInput type="number" min="0" class="input" [value]="p.stockQuantity" (keydown.enter)="stockInput.blur()" (blur)="updateStock(p, stockInput.value)" [disabled]="savingStock() === p.productId" aria-label="Zaliha">
+                  @if (savingStock() === p.productId) { <span class="spinner"></span> }
+                </div>
+              }
             </td>
             <td>
               @if (p.available) { <span class="badge">U shopu</span> } @else { <span class="badge badge-neutral">Sakriveno</span> }

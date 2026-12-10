@@ -41,17 +41,17 @@ export class CartComponent implements OnInit {
     quantity = Math.floor(quantity);
     if (!quantity || quantity < 1 || quantity === item.quantity) return;
     quantity = Math.min(quantity, this.maxFor(item));
-    this.busy.set(item.productId);
-    this.cartService.updateItem(item.productId, quantity).subscribe({
+    this.busy.set(item.itemId);
+    this.cartService.updateItem(item.itemId, quantity).subscribe({
       next: () => this.busy.set(null),
       error: err => { this.busy.set(null); this.toast.error(errorMessage(err, 'Količina nije promijenjena.')); }
     });
   }
 
   remove(item: CartItem): void {
-    this.busy.set(item.productId);
-    this.cartService.removeItem(item.productId).subscribe({
-      next: () => { this.busy.set(null); this.toast.info(`${item.product.productName} je uklonjen iz košarice.`); },
+    this.busy.set(item.itemId);
+    this.cartService.removeItem(item.itemId).subscribe({
+      next: () => { this.busy.set(null); this.toast.info(`${item.product.productName}${item.variantName ? ' (' + item.variantName + ')' : ''} je uklonjen iz košarice.`); },
       error: err => { this.busy.set(null); this.toast.error(errorMessage(err, 'Stavka nije uklonjena.')); }
     });
   }

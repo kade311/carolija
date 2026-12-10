@@ -7,6 +7,7 @@ namespace carolijaAPI.Models
         public int CartItemID { get; set; }
         public int CartID { get; set; }
         public int ProductID { get; set; }
+        public int? VariantID { get; set; }
         public int Quantity { get; set; }
 
         [ForeignKey(nameof(CartID))]
@@ -14,5 +15,8 @@ namespace carolijaAPI.Models
 
         [ForeignKey(nameof(ProductID))]
         public Product Product { get; set; } = default!;
+
+        [ForeignKey(nameof(VariantID))]
+        public ProductVariant? Variant { get; set; }
     }
 }

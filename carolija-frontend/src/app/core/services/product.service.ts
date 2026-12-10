@@ -14,6 +14,8 @@ export interface ProductPayload {
   wateringRequirement: string;
   isPetFriendly: boolean;
   stockQuantity: number;
+  /** Prazno = biljka bez veličina. */
+  variants?: { id?: number | null; name: string; price: number; stockQuantity: number }[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -100,6 +102,7 @@ export class ProductService {
     formData.append('wateringRequirement', payload.wateringRequirement);
     formData.append('isPetFriendly', String(payload.isPetFriendly));
     formData.append('stockQuantity', String(payload.stockQuantity));
+    formData.append('variantsJson', JSON.stringify(payload.variants ?? []));
     return formData;
   }
 }

@@ -29,5 +29,6 @@ namespace carolijaAPI.Models
         public Category Category { get; set; } = default!;
         public ICollection<ProductImage> ProductImages { get; set; } = new List<ProductImage>();
         public ICollection<Inventory> Inventories { get; set; } = new List<Inventory>();
+        public ICollection<ProductVariant> Variants { get; set; } = new List<ProductVariant>();
     }
 }

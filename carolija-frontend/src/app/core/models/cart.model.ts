@@ -8,7 +8,10 @@ export interface CartProduct {
 }
 
 export interface CartItem {
+  itemId: number;
   productId: number;
+  variantId?: number | null;
+  variantName?: string | null;
   quantity: number;
   product: CartProduct;
 }

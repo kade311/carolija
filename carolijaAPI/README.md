@@ -45,6 +45,35 @@ Na Renderu: ili jedna varijabla `CLOUDINARY_URL` (kopirana iz Cloudinary konzole
 ima slika na starom servisu. Dugme ih prebacuje u serijama; sigurno ga je pokrenuti više puta.
 API: `GET /api/admin/images/status`, `POST /api/admin/images/migrate-to-cloudinary?batchSize=25`.
 
+## Email obavijesti o narudžbama
+
+Kada stigne nova narudžba, admin dobije email (s listom biljaka, adresom i telefonom), a kupac potvrdu.
+Kupac dobije email i kada se narudžba potvrdi, pošalje, isporuči ili otkaže; admin kada kupac otkaže.
+Bez podešavanja se ništa ne šalje (shop radi normalno).
+
+Gmail (besplatno): na Google nalogu uključite 2-Step Verification, pa na
+https://myaccount.google.com/apppasswords napravite "App password" (16 slova). Na Renderu dodajte:
+
+| Varijabla | Vrijednost |
+|---|---|
+| `Email__Username` | Gmail adresa s koje se šalje |
+| `Email__Password` | App password (ne obična lozinka) |
+| `Email__AdminRecipients__0` | (opcionalno) kome idu obavijesti o novim narudžbama; podrazumijevano `Seed:AdminEmails` |
+| `Email__SiteUrl` | (opcionalno) adresa shopa za dugmad u emailu |
+
+Slanje ide u pozadini s 3 pokušaja; greške se samo upišu u log i ne utiču na narudžbu.
+
+## Veličine i pretraga
+
+- Biljka može imati do 10 veličina (npr. Mala/Velika), svaka sa svojom cijenom i zalihom (admin → uredi biljku → Veličine).
+  Cijena biljke je tada najniža cijena veličine ("od X KM"), a zaliha zbir zaliha veličina.
+- Pretraga koristi PostgreSQL `pg_trgm` (trigram sličnost), pa nalazi i pogrešno napisane nazive ("sieboldina", "patriott").
+
+## Prikaz linka na Facebooku
+
+`carolija-frontend/worker/index.js` za `/products/:id` crawlerima (Facebook, WhatsApp, Viber…) upisuje naziv, cijenu,
+opis i sliku biljke (Cloudinary, izrezano na 1200×630). Provjera: https://developers.facebook.com/tools/debug/
+
 ## Google prijava — postavljanje
 
 1. [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services → Credentials → Create credentials → OAuth client ID**.

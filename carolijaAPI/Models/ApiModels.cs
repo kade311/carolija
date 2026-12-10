@@ -35,6 +35,13 @@ namespace carolijaAPI.Models
         public bool IsPetFriendly { get; set; }
         [Range(0, int.MaxValue)]
         public int StockQuantity { get; set; }
+
+        /// <summary>
+        /// Opcionalno: JSON niz veličina [{ "id": 1?, "name": "Mala", "price": 8, "stockQuantity": 5 }].
+        /// Prazno/izostavljeno = proizvod bez veličina (koriste se Price i StockQuantity).
+        /// </summary>
+        [MaxLength(10000)]
+        public string? VariantsJson { get; set; }
     }
 
     public class UpdateProductRequest
@@ -60,6 +67,13 @@ namespace carolijaAPI.Models
         public bool IsPetFriendly { get; set; }
         [Range(0, int.MaxValue)]
         public int StockQuantity { get; set; }
+
+        /// <summary>
+        /// Opcionalno: JSON niz veličina [{ "id": 1?, "name": "Mala", "price": 8, "stockQuantity": 5 }].
+        /// Prazno/izostavljeno = proizvod bez veličina (koriste se Price i StockQuantity).
+        /// </summary>
+        [MaxLength(10000)]
+        public string? VariantsJson { get; set; }
     }
 
     public class CategoryDto
@@ -94,6 +108,23 @@ namespace carolijaAPI.Models
         public DateTime CreatedAt { get; set; }
         public string? CategoryName { get; set; }
         public ICollection<ProductImageDto> ProductImages { get; set; } = new List<ProductImageDto>();
+        public ICollection<ProductVariantDto> Variants { get; set; } = new List<ProductVariantDto>();
+    }
+
+    public class ProductVariantDto
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public int StockQuantity { get; set; }
+    }
+
+    public class VariantInput
+    {
+        public int? Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public int StockQuantity { get; set; }
     }
 
     public class PagedResultDto<T>
@@ -114,6 +145,15 @@ namespace carolijaAPI.Models
         [Range(1, int.MaxValue)]
         public int ProductId { get; set; }
 
+        /// <summary>Obavezno ako proizvod ima veličine.</summary>
+        public int? VariantId { get; set; }
+
+        [Range(1, 100)]
+        public int Quantity { get; set; } = 1;
+    }
+
+    public class CartQuantityRequest
+    {
         [Range(1, 100)]
         public int Quantity { get; set; } = 1;
     }

@@ -47,9 +47,11 @@
         }
         <h1>{{ p.productName }}</h1>
         <div class="price-row">
-          <span class="price big">{{ p.productPrice | number:'1.2-2' }} KM</span>
+          <span class="price big">{{ price() | number:'1.2-2' }} KM</span>
           @if (soldOut()) {
             <span class="badge badge-danger">Trenutno rasprodano</span>
+          } @else if (sizeSoldOut()) {
+            <span class="badge badge-danger">Ova veličina je rasprodana</span>
           } @else if (stock() <= 3) {
             <span class="badge badge-warning">Još samo {{ stock() }} kom.</span>
           } @else {
@@ -63,7 +65,23 @@
           <div class="care-item"><span class="ci pet"><app-icon name="paw" [size]="20" /></span><div><strong>{{ p.isPetFriendly ? 'Sigurna' : 'Nije sigurna' }}</strong><span>za kućne ljubimce</span></div></div>
         </div>
 
-        @if (!soldOut()) {
+        @if (variants().length > 0) {
+          <div class="sizes" role="radiogroup" aria-label="Veličina">
+            <span class="sizes-label">Veličina</span>
+            <div class="size-options">
+              @for (v of variants(); track v.id) {
+                <button type="button" class="size" role="radio" [attr.aria-checked]="v.id === selectedVariantId()"
+                  [class.active]="v.id === selectedVariantId()" [class.out]="v.stockQuantity <= 0" (click)="selectVariant(v)">
+                  <strong>{{ v.name }}</strong>
+                  <span>{{ v.price | number:'1.2-2' }} KM</span>
+                  @if (v.stockQuantity <= 0) { <small>rasprodano</small> }
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        @if (!soldOut() && !sizeSoldOut()) {
           <div class="buy">
             <div class="stepper" aria-label="Količina">
               <button type="button" (click)="setQuantity(quantity() - 1)" [disabled]="quantity() <= 1" aria-label="Smanji"><app-icon name="minus" [size]="16" /></button>
@@ -75,6 +93,8 @@
               Dodaj u košaricu
             </button>
           </div>
+        } @else if (sizeSoldOut()) {
+          <div class="alert alert-info"><app-icon name="info" /> Ova veličina je trenutno rasprodana — odaberite drugu veličinu.</div>
         } @else {
           <div class="alert alert-info"><app-icon name="info" /> Ova biljka se upravo razmnožava u plasteniku. Dodajte je u favorite i provjerite uskoro ponovo.</div>
         }

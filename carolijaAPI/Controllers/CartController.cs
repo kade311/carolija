@@ -31,52 +31,76 @@ public class CartController : ControllerBase
     {
         var product = await _context.Products
             .Where(p => p.ProductId == request.ProductId && p.Available && !p.Category.IsDeleted)
-            .Select(p => new { p.ProductId, Stock = p.Inventories.Select(i => (int?)i.StockQuantity).FirstOrDefault() })
+            .Select(p => new
+            {
+                p.ProductId,
+                Stock = p.Inventories.Select(i => (int?)i.StockQuantity).FirstOrDefault(),
+                HasVariants = p.Variants.Any()
+            })
             .FirstOrDefaultAsync(cancellationToken);
         if (product is null) return NotFound(new { message = "Proizvod nije pronađen ili nije dostupan." });
 
-        var cart = await GetOrCreateCart(cancellationToken);
-        var item = await _context.CartItems.FirstOrDefaultAsync(i => i.CartID == cart.CartID && i.ProductID == request.ProductId, cancellationToken);
-        var desired = Math.Min((item?.Quantity ?? 0) + request.Quantity, MaxQuantityPerItem);
-
-        if (product.Stock is int stock && desired > stock)
+        int? stock = product.Stock;
+        int? variantId = null;
+        if (product.HasVariants)
         {
-            if (stock <= 0) return BadRequest(new { message = "Proizvod je rasprodan." });
-            return BadRequest(new { message = $"Na stanju je samo {stock} kom. ovog proizvoda." });
+            if (request.VariantId is null) return BadRequest(new { message = "Odaberite veličinu." });
+            var variant = await _context.ProductVariants
+                .Where(v => v.ProductVariantID == request.VariantId && v.ProductID == request.ProductId)
+                .Select(v => new { v.ProductVariantID, v.StockQuantity })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (variant is null) return BadRequest(new { message = "Odabrana veličina ne postoji." });
+            variantId = variant.ProductVariantID;
+            stock = variant.StockQuantity;
         }
 
-        if (item is null) _context.CartItems.Add(new CartItem { CartID = cart.CartID, ProductID = request.ProductId, Quantity = desired });
+        var cart = await GetOrCreateCart(cancellationToken);
+        var item = await _context.CartItems.FirstOrDefaultAsync(
+            i => i.CartID == cart.CartID && i.ProductID == request.ProductId && i.VariantID == variantId, cancellationToken);
+        var desired = Math.Min((item?.Quantity ?? 0) + request.Quantity, MaxQuantityPerItem);
+
+        if (stock is int available && desired > available)
+        {
+            if (available <= 0) return BadRequest(new { message = "Proizvod je rasprodan." });
+            return BadRequest(new { message = $"Na stanju je samo {available} kom." });
+        }
+
+        if (item is null) _context.CartItems.Add(new CartItem { CartID = cart.CartID, ProductID = request.ProductId, VariantID = variantId, Quantity = desired });
         else item.Quantity = desired;
 
         await _context.SaveChangesAsync(cancellationToken);
         return Ok(await MapCart(cart.CartID, cancellationToken));
     }
 
-    [HttpPut("items/{productId:int}")]
-    public async Task<IActionResult> UpdateItem(int productId, CartItemRequest request, CancellationToken cancellationToken)
+    /// <summary>Mijenja količinu stavke (po id-u stavke košarice).</summary>
+    [HttpPut("items/{itemId:int}")]
+    public async Task<IActionResult> UpdateItem(int itemId, CartQuantityRequest request, CancellationToken cancellationToken)
     {
-        var cart = await GetOrCreateCart(cancellationToken);
-        var item = await _context.CartItems.FirstOrDefaultAsync(i => i.CartID == cart.CartID && i.ProductID == productId, cancellationToken);
+        var item = await _context.CartItems
+            .Include(i => i.Variant)
+            .FirstOrDefaultAsync(i => i.CartItemID == itemId && i.Cart.UserID == UserId, cancellationToken);
         if (item is null) return NotFound(new { message = "Stavka nije u košarici." });
 
-        var stock = await _context.Inventories.Where(i => i.ProductID == productId).Select(i => (int?)i.StockQuantity).FirstOrDefaultAsync(cancellationToken);
+        var stock = item.Variant is not null
+            ? item.Variant.StockQuantity
+            : await _context.Inventories.Where(i => i.ProductID == item.ProductID).Select(i => (int?)i.StockQuantity).FirstOrDefaultAsync(cancellationToken);
         if (stock is int available && request.Quantity > available)
         {
-            return BadRequest(new { message = $"Na stanju je samo {available} kom. ovog proizvoda." });
+            return BadRequest(new { message = $"Na stanju je samo {available} kom." });
         }
 
         item.Quantity = request.Quantity;
         await _context.SaveChangesAsync(cancellationToken);
-        return Ok(await MapCart(cart.CartID, cancellationToken));
+        return Ok(await MapCart(item.CartID, cancellationToken));
     }
 
-    [HttpDelete("items/{productId:int}")]
-    public async Task<IActionResult> RemoveItem(int productId, CancellationToken cancellationToken)
+    [HttpDelete("items/{itemId:int}")]
+    public async Task<IActionResult> RemoveItem(int itemId, CancellationToken cancellationToken)
     {
         var cartId = await _context.Carts.Where(c => c.UserID == UserId).Select(c => (int?)c.CartID).FirstOrDefaultAsync(cancellationToken);
         if (cartId is not null)
         {
-            await _context.CartItems.Where(i => i.CartID == cartId && i.ProductID == productId).ExecuteDeleteAsync(cancellationToken);
+            await _context.CartItems.Where(i => i.CartID == cartId && i.CartItemID == itemId).ExecuteDeleteAsync(cancellationToken);
         }
         return Ok(await MapCart(cartId, cancellationToken));
     }
@@ -121,15 +145,18 @@ public class CartController : ControllerBase
             .OrderBy(i => i.CartItemID)
             .Select(i => new
             {
+                itemId = i.CartItemID,
                 productId = i.ProductID,
+                variantId = i.VariantID,
+                variantName = i.Variant != null ? i.Variant.Name : null,
                 quantity = i.Quantity,
                 product = new
                 {
                     productId = i.Product.ProductId,
                     productName = i.Product.ProductName,
-                    productPrice = i.Product.ProductPrice,
+                    productPrice = i.Variant != null ? i.Variant.Price : i.Product.ProductPrice,
                     available = i.Product.Available && !i.Product.Category.IsDeleted,
-                    stockQuantity = i.Product.Inventories.Select(inv => (int?)inv.StockQuantity).FirstOrDefault() ?? 0,
+                    stockQuantity = i.Variant != null ? i.Variant.StockQuantity : (i.Product.Inventories.Select(inv => (int?)inv.StockQuantity).FirstOrDefault() ?? 0),
                     imageUrl = i.Product.ProductImages.OrderByDescending(x => x.IsMain).ThenBy(x => x.ImageID).Select(x => x.ImageUrl).FirstOrDefault()
                 }
             })

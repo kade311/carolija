@@ -20,6 +20,12 @@ namespace carolijaAPI.Models
         [MaxLength(150)]
         public string ProductName { get; set; } = string.Empty;
 
+        public int? VariantID { get; set; }
+        [ForeignKey(nameof(VariantID))]
+        public ProductVariant? Variant { get; set; }
+        /// <summary>Naziv veličine u trenutku kupovine.</summary>
+        [MaxLength(50)]
+        public string? VariantName { get; set; }
         public int Quantity { get; set; }
         public decimal PriceAtPurchase { get; set; }
     }

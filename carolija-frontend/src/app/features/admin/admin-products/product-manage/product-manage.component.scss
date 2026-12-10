@@ -8,3 +8,14 @@
     &.active { background: #fff; color: var(--green-900); font-weight: 700; box-shadow: var(--shadow-sm); } } }
 .actions { display: flex; justify-content: flex-end; gap: .6rem; }
 @media (max-width: 900px) { .manage-grid { grid-template-columns: 1fr; } }
+
+.sizes-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; .card-title { margin: 0; } }
+.variant-list { display: flex; flex-direction: column; gap: .75rem; }
+.variant-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: .5rem; align-items: end;
+  padding: .75rem; border: 1px solid var(--line); border-radius: 14px; background: var(--cream);
+  .v-name { grid-column: 1 / 3; }
+  .v-del { grid-column: 3; grid-row: 1; }
+  .v-field { display: flex; flex-direction: column; gap: .25rem; min-width: 0; span { font-size: .75rem; color: var(--muted); } }
+  .input { min-width: 0; width: 100%; }
+  .input.invalid { border-color: var(--red); }
+}
