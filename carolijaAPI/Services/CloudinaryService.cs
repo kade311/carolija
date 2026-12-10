@@ -32,6 +32,12 @@ namespace carolijaAPI.Services
             _cloudName = configuration["Cloudinary:CloudName"]?.Trim();
             _apiKey = configuration["Cloudinary:ApiKey"]?.Trim();
             _apiSecret = configuration["Cloudinary:ApiSecret"]?.Trim();
+
+            // Alternativa: jedna varijabla CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>
+            if (!IsConfigured && TryParseUrl(configuration["CLOUDINARY_URL"] ?? configuration["Cloudinary:Url"], out var parsed))
+            {
+                (_cloudName, _apiKey, _apiSecret) = parsed;
+            }
             _folder = configuration["Cloudinary:Folder"]?.Trim() is { Length: > 0 } f ? f : "carolija";
         }
 
@@ -139,6 +145,26 @@ namespace carolijaAPI.Services
             var dot = path.LastIndexOf('.');
             if (dot > path.LastIndexOf('/')) path = path[..dot];
             return path.Length == 0 ? null : Uri.UnescapeDataString(path);
+        }
+
+        public static bool TryParseUrl(string? value, out (string CloudName, string ApiKey, string ApiSecret) result)
+        {
+            result = default;
+            if (string.IsNullOrWhiteSpace(value) ||
+                !Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) ||
+                !string.Equals(uri.Scheme, "cloudinary", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var userInfo = uri.UserInfo.Split(':', 2);
+            if (userInfo.Length != 2 || userInfo[0].Length == 0 || userInfo[1].Length == 0 || uri.Host.Length == 0)
+            {
+                return false;
+            }
+
+            result = (uri.Host, Uri.UnescapeDataString(userInfo[0]), Uri.UnescapeDataString(userInfo[1]));
+            return true;
         }
 
         private string Sign(SortedDictionary<string, string> parameters)

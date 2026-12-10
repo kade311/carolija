@@ -39,7 +39,7 @@ Cloudinary sam bira format (WebP/AVIF) i kvalitet. Kad se slika, biljka ili kate
 Bez tih ključeva upload i dalje ide na ImgBB.
 
 Ključevi su u Cloudinary konzoli: **Settings → API Keys** (Cloud name je na vrhu stranice).
-Na Renderu: `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `Cloudinary__ApiSecret`.
+Na Renderu: ili jedna varijabla `CLOUDINARY_URL` (kopirana iz Cloudinary konzole, s pravim ključem i secretom umjesto `<...>`), ili tri: `Cloudinary__CloudName`, `Cloudinary__ApiKey`, `Cloudinary__ApiSecret`.
 
 **Prebacivanje starih slika:** u admin panelu (Pregled) pojavi se kartica „Prebacivanje slika na Cloudinary“ dok god
 ima slika na starom servisu. Dugme ih prebacuje u serijama; sigurno ga je pokrenuti više puta.
