@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers (static assets). SPA fallback: nepoznate putanje (/login, /products/12…)
+  // vraćaju index.html, pa direktni linkovi i osvježavanje stranice rade.
+  "name": "carolija",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist/carolija-frontend/browser",
+    "not_found_handling": "single-page-application"
+  }
+}
