@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace carolijaAPI.Models
@@ -9,14 +9,33 @@ namespace carolijaAPI.Models
         public string UserID { get; set; } = string.Empty;
 
         [ForeignKey(nameof(UserID))]
-        public IdentityUser User { get; set; } = default!;
+        public ApplicationUser User { get; set; } = default!;
 
         public DateTime OrderDate { get; set; } = DateTime.UtcNow;
+        public DateTime? UpdatedAt { get; set; }
         public decimal TotalAmount { get; set; }
-        public string Status { get; set; } = "Pending";
+
+        [MaxLength(20)]
+        public string Status { get; set; } = OrderStatuses.Pending;
+
+        [MaxLength(150)]
         public string CustomerName { get; set; } = string.Empty;
+
+        [MaxLength(250)]
         public string Address { get; set; } = string.Empty;
+
+        [MaxLength(100)]
+        public string City { get; set; } = string.Empty;
+
+        [MaxLength(20)]
+        public string PostalCode { get; set; } = string.Empty;
+
+        [MaxLength(30)]
         public string Phone { get; set; } = string.Empty;
+
+        [MaxLength(500)]
+        public string? Note { get; set; }
+
         public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
     }
 }

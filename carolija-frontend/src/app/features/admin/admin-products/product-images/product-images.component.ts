@@ -1,134 +1,134 @@
-import { Component, OnInit } from '@angular/core';
-import { Router, ActivatedRoute } from '@angular/router';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { HttpEventType } from '@angular/common/http';
 import { ProductImage } from '../../../../core/models/productimage.model';
 import { ProductImageService } from '../../../../core/services/productimage.service';
-import { Location } from '@angular/common';
 import { ProductService } from '../../../../core/services/product.service';
-import { HttpEventType } from '@angular/common/http';
+import { ToastService } from '../../../../core/services/toast.service';
+import { errorMessage } from '../../../../core/models/labels';
+import { IconComponent } from '../../../../shared/components/icon/icon.component';
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
 
 @Component({
   selector: 'app-product-images',
-  imports: [CommonModule],
+  imports: [RouterLink, IconComponent],
   templateUrl: './product-images.component.html',
   styleUrl: './product-images.component.scss'
 })
-export class ProductImagesComponent implements OnInit{
-  images: ProductImage[] = [];
-  productId!: number;
-  productName: string = '';
-  showDeleteModal: boolean = false;
-  selectedImageId: number | null = null;
-  uploadProgress: number = 0;
-  isUploading: boolean = false;
-  errorMessage = '';
+export class ProductImagesComponent implements OnInit {
+  readonly id = input.required<string>();
 
-  constructor(
-    private router : Router,
-    private route: ActivatedRoute,
-    private imageService: ProductImageService,
-    private location: Location,
-    private productService: ProductService
-  ){}
+  private imageService = inject(ProductImageService);
+  private productService = inject(ProductService);
+  private toast = inject(ToastService);
+
+  readonly images = signal<ProductImage[]>([]);
+  readonly productName = signal('');
+  readonly categoryId = signal<number | null>(null);
+  readonly loading = signal(true);
+  readonly uploading = signal(false);
+  readonly progress = signal(0);
+  readonly errorMessage = signal('');
+  readonly deleteTarget = signal<ProductImage | null>(null);
+  readonly dragOver = signal(false);
+
+  private get productId(): number { return Number(this.id()); }
 
   ngOnInit(): void {
-    const prodId = this.route.snapshot.paramMap.get('id');
-
-    if(prodId){
-      this.productId = +prodId;
-      this.loadProductName();
-      this.loadImages(this.productId);
-    }else{
-      console.error('Nema product ID-a');
-    }
-
+    this.productService.getProductAdmin(this.productId).subscribe({
+      next: p => { this.productName.set(p.productName); this.categoryId.set(p.categoryID); }
+    });
+    this.loadImages();
   }
 
-  loadImages(id: number){
-    this.imageService.getImagesByProductId(id).subscribe({
-      next: (data) => {
-        this.images = data;
+  loadImages(): void {
+    this.imageService.getImagesByProductId(this.productId).subscribe({
+      next: imgs => {
+        this.images.set([...imgs].sort((a, b) => Number(b.isMain) - Number(a.isMain)));
+        this.loading.set(false);
       },
-      error: (err) => {
-        console.error('Greska: ', err);
-      }
-    })
-  }
-
-  addImage(event: any){
-    const file: File = event.target.files[0];
-
-    if(file){
-
-      this.isUploading = true;
-      this.uploadProgress = 0;
-      this.errorMessage = '';
-
-      this.imageService.uploadImage(this.productId, file).subscribe({
-        next: (httpEvent: any) => {
-          if(httpEvent.type === HttpEventType.UploadProgress){
-            this.uploadProgress = Math.round((100 * httpEvent.loaded) / (httpEvent.total || 1))
-          }
-          else if(httpEvent.type === HttpEventType.Response){
-            this.isUploading = false;
-            this.loadImages(this.productId);
-            event.target.value = '';
-          }
-        },
-        error: (err) => {
-          this.isUploading = false;
-          this.errorMessage = err.error?.message || 'Upload slike nije uspio.';
-          event.target.value = '';
-        }
-      })
-    }
-  }
-
-  changeToMain(id: number){
-    this.imageService.changeImageToMain(id).subscribe({
-      next: () => {
-        this.loadImages(this.productId);
-      },
-      error: (err)=> console.error(err)
-    })
-  }
-
-  deleteImage(){
-    if(this.selectedImageId){
-      this.imageService.deleteImage(this.selectedImageId).subscribe({
-        next: () => {
-          this.loadImages(this.productId);
-          this.closeDeleteWindow();
-        },
-        error: (err) => {
-          console.error('Greska pri brisanju ',err);
-          this.closeDeleteWindow();
-        }
-      })
-    }
-  }
-
-  openDeleteWindow(id: number){
-    this.selectedImageId = id;
-    this.showDeleteModal = true;
-  }
-
-  closeDeleteWindow(){
-    this.selectedImageId = null;
-    this.showDeleteModal = false;
-  }
-
-  backToProducts(){
-    this.location.back();
-  }
-
-  loadProductName(){
-    this.productService.getProductById(this.productId).subscribe({
-      next: (prod) => {
-        this.productName = prod.productName;
-      },
-      error: (err) => {console.error('Greska pri dohvatanju imena proizvoda: ',err)}
+      error: () => { this.loading.set(false); this.errorMessage.set('Slike nije moguće učitati.'); }
     });
   }
 
+  onFileInput(event: Event): void {
+    const inputEl = event.target as HTMLInputElement;
+    this.uploadFiles(Array.from(inputEl.files ?? []));
+    inputEl.value = '';
+  }
+
+  onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.dragOver.set(false);
+    this.uploadFiles(Array.from(event.dataTransfer?.files ?? []));
+  }
+
+  private uploadFiles(files: File[]): void {
+    if (!files.length || this.uploading()) return;
+    const valid: File[] = [];
+    for (const f of files) {
+      if (!ALLOWED.includes(f.type)) { this.toast.error(`${f.name}: dozvoljeni su JPG, PNG i WEBP.`); continue; }
+      if (f.size > MAX_BYTES) { this.toast.error(`${f.name}: slika je veća od 5 MB.`); continue; }
+      valid.push(f);
+    }
+    if (valid.length) this.uploadNext(valid, 0);
+  }
+
+  private uploadNext(files: File[], index: number): void {
+    if (index >= files.length) {
+      this.uploading.set(false);
+      this.loadImages();
+      this.toast.success(files.length > 1 ? `Dodano ${files.length} slika.` : 'Slika je dodana.');
+      return;
+    }
+    this.uploading.set(true);
+    this.progress.set(0);
+    this.errorMessage.set('');
+    this.imageService.uploadImage(this.productId, files[index]).subscribe({
+      next: ev => {
+        if (ev.type === HttpEventType.UploadProgress) {
+          const part = ev.total ? ev.loaded / ev.total : 0;
+          this.progress.set(Math.round(((index + part) / files.length) * 100));
+        } else if (ev.type === HttpEventType.Response) {
+          this.uploadNext(files, index + 1);
+        }
+      },
+      error: err => {
+        this.uploading.set(false);
+        this.errorMessage.set(errorMessage(err, 'Upload slike nije uspio.'));
+        this.loadImages();
+      }
+    });
+  }
+
+  setMain(img: ProductImage): void {
+    if (img.isMain) return;
+    this.imageService.changeImageToMain(img.imageID).subscribe({
+      next: () => {
+        this.images.update(list => list
+          .map(i => ({ ...i, isMain: i.imageID === img.imageID }))
+          .sort((a, b) => Number(b.isMain) - Number(a.isMain)));
+        this.toast.success('Glavna slika je promijenjena.');
+      },
+      error: err => this.toast.error(errorMessage(err, 'Promjena nije uspjela.'))
+    });
+  }
+
+  confirmDelete(): void {
+    const img = this.deleteTarget();
+    if (!img) return;
+    this.imageService.deleteImage(img.imageID).subscribe({
+      next: () => {
+        this.deleteTarget.set(null);
+        this.toast.success('Slika je obrisana.');
+        this.loadImages();
+      },
+      error: err => {
+        this.deleteTarget.set(null);
+        this.toast.error(errorMessage(err, 'Brisanje nije uspjelo.'));
+      }
+    });
+  }
 }

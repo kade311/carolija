@@ -19,7 +19,7 @@ export class CategoryService{
     addCategory(name: string, description: string, image: File | null): Observable<Category>{
         const formData = new FormData();
         formData.append('name',name);
-        formData.append('description',description);
+        formData.append('description',description ?? '');
         if(image){
             formData.append('image', image, image.name);
         }
@@ -38,7 +38,7 @@ export class CategoryService{
     updateCategory(id:number, name: string, description: string, image: File | null) : Observable<Category>{
         const formData = new FormData();
         formData.append('name',name);
-        formData.append('description',description);
+        formData.append('description',description ?? '');
         if(image){
             formData.append('image', image, image.name);
         }

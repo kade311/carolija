@@ -6,45 +6,49 @@ namespace carolijaAPI.Services
     {
         private readonly HttpClient _httpClient;
         private readonly IConfiguration _configuration;
+        private readonly IWebHostEnvironment _environment;
 
-        public TurnstileService(HttpClient httpClient, IConfiguration configuration)
+        public TurnstileService(HttpClient httpClient, IConfiguration configuration, IWebHostEnvironment environment)
         {
             _httpClient = httpClient;
             _configuration = configuration;
+            _environment = environment;
         }
 
-        public string? GetSiteKey()
-        {
-            return _configuration["Turnstile:SiteKey"];
-        }
+        public string? GetSiteKey() => _configuration["Turnstile:SiteKey"];
 
-        public async Task<bool> VerifyTokenAsync(string token, string? remoteIp = null)
+        public bool IsConfigured =>
+            !string.IsNullOrWhiteSpace(_configuration["Turnstile:SiteKey"]) &&
+            !string.IsNullOrWhiteSpace(_configuration["Turnstile:SecretKey"]);
+
+        public async Task<bool> VerifyTokenAsync(string? token, string? remoteIp = null, CancellationToken cancellationToken = default)
         {
+            if (!IsConfigured)
+            {
+                // Lokalni razvoj bez Turnstile kljuceva: preskoci provjeru.
+                if (_environment.IsDevelopment()) return true;
+                throw new InvalidOperationException("Turnstile nije konfigurisan na serveru.");
+            }
+
             if (string.IsNullOrWhiteSpace(token))
             {
                 return false;
             }
 
-            var secretKey = _configuration["Turnstile:SecretKey"];
-            if (string.IsNullOrWhiteSpace(secretKey))
-            {
-                throw new InvalidOperationException("Turnstile secret key is not configured.");
-            }
-
             using var content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["secret"] = secretKey,
+                ["secret"] = _configuration["Turnstile:SecretKey"]!,
                 ["response"] = token,
                 ["remoteip"] = remoteIp ?? string.Empty
             });
 
-            var response = await _httpClient.PostAsync("https://challenges.cloudflare.com/turnstile/v0/siteverify", content);
+            using var response = await _httpClient.PostAsync("https://challenges.cloudflare.com/turnstile/v0/siteverify", content, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 return false;
             }
 
-            var json = await response.Content.ReadAsStringAsync();
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
             var result = JsonSerializer.Deserialize<TurnstileVerifyResponse>(json, new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true

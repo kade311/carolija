@@ -1,78 +1,128 @@
-<div class="shop-container">
-  <div class="filter-bar">
-    <mat-form-field appearance="outline">
-      <mat-label>Svjetlost</mat-label>
-      <mat-select [(ngModel)]="filters.lightRequirement" (selectionChange)="onFilterChange()">
-        <mat-option value="">Sve</mat-option>
-        <mat-option value="Direct">Direktno svjetlo</mat-option>
-        <mat-option value="Indirect">Indirektno svjetlo</mat-option>
-        <mat-option value="Low">Slabo svjetlo</mat-option>
-      </mat-select>
-    </mat-form-field>
-    <mat-form-field appearance="outline">
-      <mat-label>Zalijevanje</mat-label>
-      <mat-select [(ngModel)]="filters.wateringRequirement" (selectionChange)="onFilterChange()">
-        <mat-option value="">Svi uslovi</mat-option>
-        <mat-option value="Low">Rijetko</mat-option>
-        <mat-option value="Moderate">Umjereno</mat-option>
-        <mat-option value="High">Često</mat-option>
-      </mat-select>
-    </mat-form-field>
-    <mat-form-field appearance="outline">
-      <mat-label>Kategorija</mat-label>
-      <mat-select [(ngModel)]="filters.categoryId" (selectionChange)="onFilterChange()">
-        <mat-option [value]="null">Sve kategorije</mat-option>
-        <mat-option *ngFor="let cat of categories" [value]="cat.categoryID">
-          {{ cat.categoryName }}
-        </mat-option>
-      </mat-select>
-    </mat-form-field>
+<section class="shop-hero">
+  <div class="container">
+    <span class="eyebrow">Naša ponuda</span>
+    <h1>{{ selectedCategoryName || 'Sve biljke' }}</h1>
+    <p class="muted">Biljke iz našeg plastenika — filtrirajte po uslovima u vašem domu.</p>
 
-    <mat-form-field appearance="outline">
-      <mat-label>Pretrazi</mat-label>
-      <input matInput [(ngModel)]="filters.search" (input)="onFilterChange()">
-    </mat-form-field>
-
-    <mat-form-field appearance="outline">
-      <mat-label>Min. cijena</mat-label>
-      <input matInput type="number" [(ngModel)]="filters.minPrice" (input)="onFilterChange()">
-    </mat-form-field>
-
-    <mat-form-field appearance="outline">
-      <mat-label>Maks. cijena</mat-label>
-      <input matInput type="number" [(ngModel)]="filters.maxPrice" (input)="onFilterChange()">
-    </mat-form-field>
-
-    <mat-form-field appearance="outline">
-      <mat-label>Sortiraj</mat-label>
-      <mat-select [(ngModel)]="filters.sortBy" (selectionChange)="onFilterChange()">
-        <mat-option value="name_asc">Naziv (A-Z)</mat-option>
-        <mat-option value="price_asc">Cijena (niza)</mat-option>
-        <mat-option value="price_desc">Cijena (visa)</mat-option>
-      </mat-select>
-    </mat-form-field>
+    <div class="category-chips" role="tablist" aria-label="Kategorije">
+      <button type="button" class="chip" [class.active]="!filters.categoryId" (click)="setCategory(null)">Sve</button>
+      @for (cat of categories(); track cat.categoryID) {
+        <button type="button" class="chip" [class.active]="filters.categoryId === cat.categoryID" (click)="setCategory(cat.categoryID)">{{ cat.categoryName }}</button>
+      }
+    </div>
   </div>
+</section>
 
-  <div class="product-grid">
-    <mat-card class="product-card" *ngFor="let p of products; trackBy: trackByProductId" [routerLink]="['/products', p.productId]">
-      <img mat-card-image [src]="getMainImage(p)" [alt]="p.productName">
-      <mat-card-content>
-        <h3>{{ p.productName }}</h3>
-        <p class="price">{{ p.productPrice }} KM</p>
-        <span class="availability" [class.unavailable]="!p.available || isSoldOut(p)">
-          {{ p.available && !isSoldOut(p) ? 'Dostupno' : 'Rasprodano' }}
-        </span>
-        <div class="plant-badges">
-          <span>☀ {{ p.lightRequirement }}</span>
-          <span>💧 {{ p.wateringRequirement }}</span>
-        </div>
-      </mat-card-content>
-    </mat-card>
-  </div>
+<div class="container shop-layout">
+  <aside class="filters" [class.open]="filtersOpen()">
+    <div class="filters-head">
+      <h3>Filteri</h3>
+      <button type="button" class="btn btn-icon btn-ghost close-filters" (click)="filtersOpen.set(false)" aria-label="Zatvori filtere"><app-icon name="close" /></button>
+    </div>
 
-  <div class="results-meta">
-    <span>Prikazano {{ displayedCount }} od {{ totalCount }} proizvoda</span>
-  </div>
+    <div class="filter-group">
+      <span class="label">Svjetlost</span>
+      <div class="option-list">
+        @for (o of lightOptions; track o.value) {
+          <button type="button" class="option" [class.active]="filters.lightRequirement === o.value" (click)="toggleValue('lightRequirement', o.value)">
+            <app-icon name="sun" [size]="16" /> {{ o.label }}
+          </button>
+        }
+      </div>
+    </div>
 
-  <div #scrollAnchor></div>
+    <div class="filter-group">
+      <span class="label">Zalijevanje</span>
+      <div class="option-list">
+        @for (o of waterOptions; track o.value) {
+          <button type="button" class="option" [class.active]="filters.wateringRequirement === o.value" (click)="toggleValue('wateringRequirement', o.value)">
+            <app-icon name="droplet" [size]="16" /> {{ o.label }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <span class="label">Cijena (KM)</span>
+      <div class="price-range">
+        <input class="input" type="number" min="0" placeholder="Od" [(ngModel)]="filters.minPrice" (ngModelChange)="onPriceChange()" aria-label="Minimalna cijena">
+        <span>–</span>
+        <input class="input" type="number" min="0" placeholder="Do" [(ngModel)]="filters.maxPrice" (ngModelChange)="onPriceChange()" aria-label="Maksimalna cijena">
+      </div>
+    </div>
+
+    <div class="filter-group toggles">
+      <label class="switch">
+        <input type="checkbox" [(ngModel)]="filters.petFriendly" (ngModelChange)="applyFilters()">
+        <span class="track"></span> <app-icon name="paw" [size]="16" /> Sigurno za ljubimce
+      </label>
+      <label class="switch">
+        <input type="checkbox" [(ngModel)]="filters.inStock" (ngModelChange)="applyFilters()">
+        <span class="track"></span> Samo dostupno odmah
+      </label>
+    </div>
+
+    @if (activeFilterCount > 0) {
+      <button type="button" class="btn btn-ghost btn-block" (click)="clearFilters()"><app-icon name="refresh" [size]="16" /> Poništi filtere</button>
+    }
+    <button type="button" class="btn btn-primary btn-block show-results" (click)="filtersOpen.set(false)">Prikaži {{ totalCount() }} rezultata</button>
+  </aside>
+  @if (filtersOpen()) { <div class="filters-backdrop" (click)="filtersOpen.set(false)"></div> }
+
+  <section class="results">
+    <div class="toolbar">
+      <div class="input-icon search">
+        <app-icon name="search" [size]="18" />
+        <input class="input" type="search" placeholder="Pretraži po nazivu ili opisu…" [(ngModel)]="filters.search" (ngModelChange)="onSearchInput()" aria-label="Pretraga">
+      </div>
+      <button type="button" class="btn filter-toggle" (click)="filtersOpen.set(true)">
+        <app-icon name="sliders" [size]="18" /> Filteri
+        @if (activeFilterCount > 0) { <span class="badge badge-dark">{{ activeFilterCount }}</span> }
+      </button>
+      <select class="select sort" [(ngModel)]="filters.sortBy" (ngModelChange)="applyFilters()" aria-label="Sortiranje">
+        @for (o of sortOptions; track o.value) { <option [value]="o.value">{{ o.label }}</option> }
+      </select>
+    </div>
+
+    <p class="result-count">
+      @if (!loading()) {
+        {{ totalCount() }} {{ totalCount() === 1 ? 'biljka' : 'biljaka' }}
+        @if (filters.search) { za „{{ filters.search }}“ }
+      } @else { &nbsp; }
+    </p>
+
+    @if (error() && products().length === 0) {
+      <div class="empty-state">
+        <div class="empty-icon"><app-icon name="alert" /></div>
+        <h3>Biljke se trenutno ne mogu učitati</h3>
+        <p>Server se možda budi nakon neaktivnosti. Pokušajte ponovo za par sekundi.</p>
+        <button type="button" class="btn btn-primary" (click)="retry()"><app-icon name="refresh" [size]="16" /> Pokušaj ponovo</button>
+      </div>
+    } @else if (loading()) {
+      <div class="grid grid-products">
+        @for (s of skeletons; track $index) {
+          <div><div class="skeleton" style="aspect-ratio: 4/5; border-radius: 24px"></div><div class="skeleton" style="height: 16px; margin-top: 12px; width: 75%"></div><div class="skeleton" style="height: 16px; margin-top: 8px; width: 40%"></div></div>
+        }
+      </div>
+    } @else if (products().length === 0) {
+      <div class="empty-state">
+        <div class="empty-icon"><app-icon name="search" /></div>
+        <h3>Nema biljaka za odabrane filtere</h3>
+        <p>Pokušajte s drugačijom pretragom ili poništite filtere.</p>
+        <button type="button" class="btn btn-primary" (click)="clearFilters()">Poništi filtere</button>
+      </div>
+    } @else {
+      <div class="grid grid-products">
+        @for (p of products(); track p.productId) {
+          <app-product-card [product]="p" />
+        }
+      </div>
+    }
+
+    <div #scrollAnchor class="scroll-anchor">
+      @if (loadingMore()) { <div class="spinner"></div> }
+      @else if (!loading() && products().length > 0 && allLoaded()) { <span class="muted small">Prikazane su sve biljke ({{ totalCount() }}).</span> }
+      @else if (error() && products().length > 0) { <button type="button" class="btn btn-sm" (click)="loadMore()">Učitaj još</button> }
+    </div>
+  </section>
 </div>

@@ -81,8 +81,8 @@ public class ProductsControllerTests
             Available = true,
             ProductImages =
             [
-                new ProductImage { ImageID = 1, ImageUrl = "sporedna.jpg", isMain = false },
-                new ProductImage { ImageID = 2, ImageUrl = "glavna.jpg", isMain = true }
+                new ProductImage { ImageID = 1, ImageUrl = "sporedna.jpg", IsMain = false },
+                new ProductImage { ImageID = 2, ImageUrl = "glavna.jpg", IsMain = true }
             ]
         };
 

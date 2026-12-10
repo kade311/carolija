@@ -1,25 +1,97 @@
-<section class="admin-orders">
-  <div class="page-header">
-    <div><span class="eyebrow">Prodaja</span><h1>Narudžbe</h1></div>
-    <label>Status
-      <select [(ngModel)]="selectedStatus" (change)="load()">
-        <option value="">Sve narudžbe</option>
-        <option *ngFor="let status of statuses" [value]="status">{{ status }}</option>
-      </select>
-    </label>
+<div class="page-header">
+  <div>
+    <h1>Narudžbe</h1>
+    <p>{{ totalCount() }} {{ selectedStatus ? '(' + statusLabel(selectedStatus) + ')' : 'ukupno' }}</p>
   </div>
-  <p *ngIf="loading">Učitavanje narudžbi...</p>
-  <div class="orders-table" *ngIf="!loading">
-    <div class="order-row order-heading"><span>Narudžba</span><span>Kupac</span><span>Dostava</span><span>Stavke</span><span>Ukupno</span><span>Status</span></div>
-    <article class="order-row" *ngFor="let order of orders">
-      <div><strong>#{{ order.orderId }}</strong><small>{{ order.orderDate | date:'dd.MM.yyyy. HH:mm' }}</small></div>
-      <div><strong>{{ order.customerName }}</strong><small>{{ order.userEmail }}</small><small>{{ order.phone }}</small></div>
-      <div>{{ order.address }}</div>
-      <ul><li *ngFor="let item of order.items">{{ item.productName }} × {{ item.quantity }}</li></ul>
-      <strong>{{ order.totalAmount | number:'1.2-2' }} KM</strong>
-      <select [ngModel]="order.status" (ngModelChange)="updateStatus(order, $event)">
-        <option *ngFor="let status of statuses" [value]="status">{{ status }}</option>
-      </select>
-    </article>
+  <div class="input-icon search">
+    <app-icon name="search" [size]="18" />
+    <input class="input" type="search" placeholder="Broj, kupac, telefon, email…" [(ngModel)]="search" (ngModelChange)="onSearch()">
   </div>
-</section>
+</div>
+
+<div class="status-tabs">
+  <button type="button" class="chip" [class.active]="!selectedStatus" (click)="setStatus('')">Sve</button>
+  @for (s of statuses; track s) {
+    <button type="button" class="chip" [class.active]="selectedStatus === s" (click)="setStatus(s)">{{ labels[s] }}</button>
+  }
+</div>
+
+@if (loading()) {
+  <div class="loading-center"><div class="spinner"></div></div>
+} @else if (orders().length === 0) {
+  <div class="empty-state">
+    <div class="empty-icon"><app-icon name="receipt" /></div>
+    <h3>Nema narudžbi</h3>
+    <p>Za odabrane filtere nema rezultata.</p>
+  </div>
+} @else {
+  <div class="order-list">
+    @for (order of orders(); track order.orderId) {
+      <article class="order-row" [class.open]="expanded() === order.orderId" [class.canceled]="order.status === 'Canceled'">
+        <button type="button" class="row-main" (click)="toggle(order)" [attr.aria-expanded]="expanded() === order.orderId">
+          <div class="col-id"><strong>#{{ order.orderId }}</strong><span>{{ order.orderDate | date:'dd.MM.yyyy. HH:mm' }}</span></div>
+          <div class="col-customer"><strong>{{ order.customerName }}</strong><span>{{ order.phone }}</span></div>
+          <div class="col-items">{{ order.items.length }} {{ order.items.length === 1 ? 'stavka' : 'stavki' }}</div>
+          <div class="col-total price">{{ order.totalAmount | number:'1.2-2' }} KM</div>
+          <span class="status-pill" [class]="'status-pill status-' + order.status">{{ labels[order.status] }}</span>
+          <app-icon name="chevronDown" [size]="18" class="chev" />
+        </button>
+
+        @if (expanded() === order.orderId) {
+          <div class="row-details">
+            <div class="detail-grid">
+              <div>
+                <h4>Kupac</h4>
+                <p><strong>{{ order.customerName }}</strong><br>
+                  <a [href]="callLink(order.phone)"><app-icon name="phone" [size]="14" /> {{ order.phone }}</a><br>
+                  @if (order.userEmail) { <a [href]="'mailto:' + order.userEmail"><app-icon name="mail" [size]="14" /> {{ order.userEmail }}</a> }
+                </p>
+              </div>
+              <div>
+                <h4>Dostava</h4>
+                <p>{{ order.address }}@if (order.city) {<br>{{ order.postalCode }} {{ order.city }}}</p>
+                @if (order.note) { <p class="note"><app-icon name="chat" [size]="14" /> {{ order.note }}</p> }
+              </div>
+              <div>
+                <h4>Status</h4>
+                <select #sel class="select" (change)="changeStatus(order, $any(sel.value), sel)" [disabled]="updating() === order.orderId || order.status === 'Canceled'">
+                  @for (s of optionsFor(order); track s) { <option [value]="s" [selected]="s === order.status">{{ labels[s] }}</option> }
+                </select>
+                @if (order.updatedAt) { <p class="muted small">Ažurirano {{ order.updatedAt | date:'dd.MM. HH:mm' }}</p> }
+              </div>
+            </div>
+            <table class="table">
+              <thead><tr><th>Biljka</th><th>Količina</th><th class="text-right">Cijena</th><th class="text-right">Ukupno</th></tr></thead>
+              <tbody>
+                @for (item of order.items; track $index) {
+                  <tr><td>{{ item.productName }}</td><td>{{ item.quantity }}</td><td class="text-right">{{ item.price | number:'1.2-2' }} KM</td><td class="text-right">{{ item.price * item.quantity | number:'1.2-2' }} KM</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </article>
+    }
+  </div>
+
+  @if (totalPages > 1) {
+    <div class="pagination">
+      <button type="button" class="btn btn-sm" (click)="goTo(page - 1)" [disabled]="page <= 1"><app-icon name="chevronLeft" [size]="16" /> Prethodna</button>
+      <span>Stranica {{ page }} od {{ totalPages }}</span>
+      <button type="button" class="btn btn-sm" (click)="goTo(page + 1)" [disabled]="page >= totalPages">Sljedeća <app-icon name="chevronRight" [size]="16" /></button>
+    </div>
+  }
+}
+
+@if (cancelTarget(); as order) {
+  <div class="modal-backdrop" (click)="cancelTarget.set(null)">
+    <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h3>Otkazati narudžbu #{{ order.orderId }}?</h3>
+      <p>Biljke će biti vraćene na zalihu. Otkazana narudžba se ne može ponovo aktivirati.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" (click)="cancelTarget.set(null)">Odustani</button>
+        <button type="button" class="btn btn-danger" (click)="confirmCancel()">Otkaži narudžbu</button>
+      </div>
+    </div>
+  </div>
+}

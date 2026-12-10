@@ -1,15 +1,78 @@
-<main class="checkout-page">
-  <a routerLink="/cart" class="back-link">← Nazad na košaricu</a>
-  <h1>Checkout</h1>
-  <form [formGroup]="form" (ngSubmit)="submit()" class="checkout-card">
-    <label>Ime i prezime <input formControlName="customerName"></label>
-    <small *ngIf="form.controls.customerName.touched && form.controls.customerName.invalid">Unesite ime i prezime.</small>
-    <label>Adresa dostave <textarea formControlName="address" rows="3"></textarea></label>
-    <small *ngIf="form.controls.address.touched && form.controls.address.invalid">Unesite adresu.</small>
-    <label>Telefon <input formControlName="phone" type="tel"></label>
-    <small *ngIf="form.controls.phone.touched && form.controls.phone.invalid">Unesite broj telefona.</small>
-    <div class="total">Ukupno: <strong>{{ total | number:'1.2-2' }} KM</strong></div>
-    <p class="error" *ngIf="errorMessage">{{ errorMessage }}</p>
-    <button type="submit" [disabled]="submitting">{{ submitting ? 'Kreiranje...' : 'Potvrdi narudžbu' }}</button>
-  </form>
-</main>
+<div class="container page">
+  <a routerLink="/cart" class="back-link"><app-icon name="arrowLeft" [size]="16" /> Nazad na košaricu</a>
+  <div class="page-header">
+    <div>
+      <span class="eyebrow">Završetak kupovine</span>
+      <h1>Podaci za dostavu</h1>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="loading-center"><div class="spinner"></div></div>
+  } @else {
+    <div class="checkout-layout">
+      <form [formGroup]="form" (ngSubmit)="submit()" class="card" novalidate>
+        <div class="form-row">
+          <div class="field">
+            <label for="customerName">Ime i prezime</label>
+            <input id="customerName" class="input" formControlName="customerName" autocomplete="name">
+            @if (invalid('customerName')) { <span class="error-text">Unesite ime i prezime.</span> }
+          </div>
+          <div class="field">
+            <label for="phone">Broj telefona</label>
+            <input id="phone" class="input" type="tel" formControlName="phone" autocomplete="tel" placeholder="06x xxx xxx">
+            @if (invalid('phone')) { <span class="error-text">Unesite ispravan broj telefona.</span> }
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="address">Adresa (ulica i broj)</label>
+          <input id="address" class="input" formControlName="address" autocomplete="street-address">
+          @if (invalid('address')) { <span class="error-text">Unesite adresu za dostavu.</span> }
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="city">Grad</label>
+            <input id="city" class="input" formControlName="city" autocomplete="address-level2">
+          </div>
+          <div class="field">
+            <label for="postalCode">Poštanski broj</label>
+            <input id="postalCode" class="input" formControlName="postalCode" autocomplete="postal-code">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="note">Napomena (opcionalno)</label>
+          <textarea id="note" class="textarea" formControlName="note" rows="3" placeholder="Npr. najbolje vrijeme za poziv, lično preuzimanje…"></textarea>
+        </div>
+
+        <label class="check"><input type="checkbox" formControlName="saveToProfile"> Sačuvaj ove podatke u moj profil</label>
+
+        @if (errorMessage()) {
+          <div class="alert alert-error" style="margin-top: 1.25rem"><app-icon name="alert" /> {{ errorMessage() }}</div>
+        }
+
+        <button type="submit" class="btn btn-primary btn-lg btn-block submit" [disabled]="submitting()">
+          @if (submitting()) { <span class="spinner"></span> Šaljem narudžbu… } @else { <app-icon name="check" [size]="18" /> Potvrdi narudžbu · {{ cart().total | number:'1.2-2' }} KM }
+        </button>
+        <p class="small muted center">Plaćanje pri preuzimanju. Kontaktirat ćemo vas radi potvrde narudžbe.</p>
+      </form>
+
+      <aside class="card summary">
+        <h3>Vaša narudžba</h3>
+        @for (item of cart().items; track item.productId) {
+          <div class="line">
+            <div class="thumb">
+              @if (item.product.imageUrl) { <img [src]="item.product.imageUrl" alt=""> } @else { <app-icon name="leaf" [size]="20" /> }
+              <span class="qty">{{ item.quantity }}</span>
+            </div>
+            <span class="name">{{ item.product.productName }}</span>
+            <span class="price">{{ item.quantity * item.product.productPrice | number:'1.2-2' }} KM</span>
+          </div>
+        }
+        <div class="total"><span>Ukupno</span><strong class="price">{{ cart().total | number:'1.2-2' }} KM</strong></div>
+      </aside>
+    </div>
+  }
+</div>

@@ -1,6 +1,5 @@
 export interface ProductImage {
-    imageID: number;
-    productID: number;
-    imageUrl: string;
-    isMain: boolean;
+  imageID: number;
+  imageUrl: string;
+  isMain: boolean;
 }

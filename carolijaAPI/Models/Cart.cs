@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace carolijaAPI.Models
@@ -9,7 +9,7 @@ namespace carolijaAPI.Models
         public string UserID { get; set; } = string.Empty;
 
         [ForeignKey(nameof(UserID))]
-        public IdentityUser User { get; set; } = default!;
+        public ApplicationUser User { get; set; } = default!;
 
         public ICollection<CartItem> CartItems { get; set; } = new List<CartItem>();
     }

@@ -1,58 +1,64 @@
-<div class="gallery-container">
-  <div class="header-actions">
-    <button class="back-btn" (click)="backToProducts()">
-      <i class="fas fa-arror-left"></i> Nazad
-    </button>
-    <h2>Galerija slika za: {{productName}}</h2>
-
-    <input #fileInput type="file" (change)="addImage($event)" style="display: none;" accept="image/*">
-
-    <button class="add-new-btn" (click)="fileInput.click()">
-      + Dodaj novu sliku
-    </button>
+<a [routerLink]="categoryId() ? ['/admin/products', categoryId()] : ['/admin/categories']" class="back-link"><app-icon name="arrowLeft" [size]="16" /> Nazad na biljke</a>
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Galerija</span>
+    <h1>{{ productName() || 'Slike biljke' }}</h1>
+    <p class="muted">Prva (glavna) slika prikazuje se u katalogu. JPG, PNG ili WEBP, do 5 MB.</p>
   </div>
-
-  <hr>
-  <p class="error-message" *ngIf="errorMessage">{{ errorMessage }}</p>
-
-  <div class="image-grid" *ngIf="images.length > 0">
-    <div *ngFor="let img of images" class="image-card" [class.is-main]="img.isMain">
-      <div class="img-wrapper">
-        <img [src]="img.imageUrl" alt="Slika proizvoda">
-        <div class="actions-overlay">
-          <button class="main-btn" *ngIf="!img.isMain" (click)="$event.stopPropagation(); changeToMain(img.imageID)">Postavi kao glavnu</button>
-          <button class="delete-btn" (click)="$event.stopPropagation(); openDeleteWindow(img.imageID)">Obrisi</button>
-        </div>
-      </div>
-      <div class="card-footer" *ngIf="img.isMain">
-        <span class="main-label">Glavna slika</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="modal-overlay" *ngIf="showDeleteModal">
-    <div class="modal-card">
-      <h3>Potvrda brisanja</h3>
-      <p>Jeste li sigurni da zelite trajno obrisati ovu sliku?</p>
-      <div class="modal-actions">
-        <button class="btn-cancel" (click)="closeDeleteWindow()">Odustani</button>
-        <button class="btn-confirm" (click)="deleteImage()">Obrisi</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="upload-progress-container" *ngIf="isUploading">
-    <div class="progress-info">
-      Ucitavanje slike: {{ uploadProgress }}%
-    </div>
-    <div class="progress-bar-bg">
-      <div class="progress-bar-fill" [style.width.%]="uploadProgress"></div>
-    </div>
-  </div>
-
-  <div *ngIf="images.length === 0" class="no-images">
-    <div class="info-box">
-      <p>Trenutno nema slika povezanih s ovim proizvodom</p>
-    </div>
-  </div>
+  <a [routerLink]="['/admin/products/edit', id()]" class="btn"><app-icon name="edit" [size]="18" /> Uredi podatke</a>
 </div>
+
+<label class="dropzone" [class.over]="dragOver()" [class.busy]="uploading()"
+       (dragover)="$event.preventDefault(); dragOver.set(true)" (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
+  <input type="file" accept="image/jpeg,image/png,image/webp" multiple (change)="onFileInput($event)" [disabled]="uploading()" hidden>
+  @if (uploading()) {
+    <div class="spinner"></div>
+    <strong>Učitavanje… {{ progress() }}%</strong>
+    <div class="progress"><span [style.width.%]="progress()"></span></div>
+  } @else {
+    <app-icon name="upload" [size]="30" />
+    <strong>Prevucite slike ovdje ili kliknite za odabir</strong>
+    <span class="muted small">Možete odabrati više slika odjednom</span>
+  }
+</label>
+
+@if (errorMessage()) { <div class="alert alert-error"><app-icon name="alert" /> {{ errorMessage() }}</div> }
+
+@if (loading()) {
+  <div class="img-grid">@for (i of [1,2,3,4]; track i) { <div class="skeleton tile"></div> }</div>
+} @else if (images().length === 0) {
+  <div class="empty-state">
+    <app-icon name="image" [size]="40" />
+    <h3>Još nema slika</h3>
+    <p>Biljke sa slikama se mnogo bolje prodaju — dodajte barem jednu.</p>
+  </div>
+} @else {
+  <div class="img-grid">
+    @for (img of images(); track img.imageID) {
+      <figure class="tile" [class.main]="img.isMain">
+        <img [src]="img.imageUrl" [alt]="productName()" loading="lazy">
+        @if (img.isMain) { <span class="badge badge-success main-badge"><app-icon name="star" [size]="12" [filled]="true" /> Glavna</span> }
+        <figcaption>
+          @if (!img.isMain) {
+            <button type="button" class="btn btn-sm btn-soft" (click)="setMain(img)"><app-icon name="star" [size]="14" /> Postavi glavnu</button>
+          }
+          <button type="button" class="btn btn-sm btn-icon btn-danger-soft" (click)="deleteTarget.set(img)" aria-label="Obriši sliku"><app-icon name="trash" [size]="16" /></button>
+        </figcaption>
+      </figure>
+    }
+  </div>
+}
+
+@if (deleteTarget(); as target) {
+  <div class="modal-backdrop" (click)="deleteTarget.set(null)">
+    <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h3>Obrisati sliku?</h3>
+      <img [src]="target.imageUrl" alt="" class="modal-preview">
+      <p class="muted">Slika će biti trajno uklonjena.@if (target.isMain) { Sljedeća slika postaje glavna.}</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" (click)="deleteTarget.set(null)">Odustani</button>
+        <button class="btn btn-danger" (click)="confirmDelete()">Obriši</button>
+      </div>
+    </div>
+  </div>
+}

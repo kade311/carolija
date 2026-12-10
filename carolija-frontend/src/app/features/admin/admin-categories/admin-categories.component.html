@@ -1,53 +1,71 @@
-<div class="admin-container">
-    <div class="header">
-        <h2>Upravljanje kategorijama</h2>
-        <p class="error-message" *ngIf="errorMessage">{{ errorMessage }}</p>
-        <button class="add-btn" [routerLink]="['/admin/categories/manage']">Dodaj novu kategoriju</button>
-    </div>
-
-    <div class="category-list">
-        <div *ngFor="let cat of categories" class="category-item" [ngClass]="{'deleted-style': cat.isDeleted}">
-            <div class="cat-info" [routerLink]="['/admin/products', cat.categoryID]" style="cursor: pointer;">
-                <img [src]="cat.imageUrl" alt="">
-                <span [style.text-decoration]="cat.isDeleted ? 'line-through' : 'none'">{{cat.categoryName}}</span>
-            </div>
-
-            <div class="cat-actions">
-                <button class="edit-btn" *ngIf="!cat.isDeleted" (click)="$event.stopPropagation(); editCategory(cat.categoryID)">
-                    Uredi
-                </button>
-
-                <button class="delete-btn" *ngIf="!cat.isDeleted" 
-                    (click)="$event.stopPropagation(); openModal(cat, 'delete')">
-                    Sakrij
-                </button>
-                <button class="delete-btn" (click)="$event.stopPropagation(); openModal(cat, 'permanent')">
-                    Obriši trajno
-                </button>
-
-                <button class="restore-btn" *ngIf="cat.isDeleted" 
-                    (click)="$event.stopPropagation(); openModal(cat, 'restore')">
-                    Vrati
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <div class="modal-overlay" *ngIf="showModal">
-        <div class="modal-card">
-            <h3>{{ modalType === 'restore' ? 'Potvrda vraćanja' : modalType === 'permanent' ? 'Trajno brisanje' : 'Potvrda skrivanja' }}</h3>
-            <p>
-                Jeste li sigurni da želite {{ modalType === 'restore' ? 'vratiti' : modalType === 'permanent' ? 'trajno obrisati' : 'sakriti' }}
-                kategoriju <strong>{{ selectedCategoryName }}</strong>?
-            </p>
-
-            <div class="modal-actions">
-                <button class="btn-cancel" (click)="closeModal()">Odustani</button>
-                <button [className]="modalType === 'restore' ? 'btn-restore-confirm' : 'btn-confirm'"
-                        (click)="categoryDeleteOrRestore()">
-                    Potvrdi
-                </button>
-            </div>
-        </div>
-    </div>
+<div class="page-header">
+  <div>
+    <h1>Kategorije i biljke</h1>
+    <p>Kliknite na kategoriju da upravljate biljkama u njoj.</p>
+  </div>
+  <a routerLink="/admin/categories/manage" class="btn btn-primary"><app-icon name="plus" [size]="18" /> Nova kategorija</a>
 </div>
+
+@if (loading()) {
+  <div class="cat-grid">@for (s of [1,2,3,4,5,6]; track s) { <div class="skeleton" style="height: 230px; border-radius: 20px"></div> }</div>
+} @else if (categories().length === 0) {
+  <div class="empty-state">
+    <div class="empty-icon"><app-icon name="folder" /></div>
+    <h3>Još nema kategorija</h3>
+    <p>Kreirajte prvu kategoriju (npr. „Sobne biljke“, „Sukulenti“) i dodajte biljke u nju.</p>
+    <a routerLink="/admin/categories/manage" class="btn btn-primary">Nova kategorija</a>
+  </div>
+} @else {
+  <div class="cat-grid">
+    @for (cat of categories(); track cat.categoryID) {
+      <article class="cat-card" [class.hidden-cat]="cat.isDeleted">
+        <a [routerLink]="['/admin/products', cat.categoryID]" class="cat-media">
+          @if (cat.imageUrl) { <img [src]="cat.imageUrl" [alt]="cat.categoryName" loading="lazy"> }
+          @else { <app-icon name="leaf" [size]="40" /> }
+          @if (cat.isDeleted) { <span class="badge badge-dark hidden-badge">Sakriveno</span> }
+        </a>
+        <div class="cat-body">
+          <a [routerLink]="['/admin/products', cat.categoryID]" class="cat-name">{{ cat.categoryName }}</a>
+          <span class="muted small">{{ cat.availableProductCount ?? 0 }} vidljivih · {{ cat.productCount ?? 0 }} ukupno</span>
+        </div>
+        <div class="cat-actions">
+          <a [routerLink]="['/admin/products', cat.categoryID]" class="btn btn-sm btn-soft">Biljke</a>
+          @if (!cat.isDeleted) {
+            <a [routerLink]="['/admin/categories/manage', cat.categoryID]" class="btn btn-sm btn-ghost btn-icon" title="Uredi" aria-label="Uredi"><app-icon name="edit" [size]="16" /></a>
+            <button type="button" class="btn btn-sm btn-ghost btn-icon" title="Sakrij iz shopa" aria-label="Sakrij" (click)="modal.set({ category: cat, type: 'delete' })"><app-icon name="eyeOff" [size]="16" /></button>
+          } @else {
+            <button type="button" class="btn btn-sm btn-ghost btn-icon" title="Vrati u shop" aria-label="Vrati" (click)="modal.set({ category: cat, type: 'restore' })"><app-icon name="restore" [size]="16" /></button>
+          }
+          <button type="button" class="btn btn-sm btn-ghost btn-icon danger" title="Obriši trajno" aria-label="Obriši trajno" (click)="modal.set({ category: cat, type: 'permanent' })"><app-icon name="trash" [size]="16" /></button>
+        </div>
+      </article>
+    }
+  </div>
+}
+
+@if (modal(); as m) {
+  <div class="modal-backdrop" (click)="modal.set(null)">
+    <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      @switch (m.type) {
+        @case ('delete') {
+          <h3>Sakriti kategoriju?</h3>
+          <p>Kategorija <strong>{{ m.category.categoryName }}</strong> i sve njene biljke neće biti vidljive u shopu. Možete je vratiti bilo kada.</p>
+        }
+        @case ('restore') {
+          <h3>Vratiti kategoriju?</h3>
+          <p>Kategorija <strong>{{ m.category.categoryName }}</strong> će ponovo biti vidljiva u shopu.</p>
+        }
+        @case ('permanent') {
+          <h3>Trajno obrisati?</h3>
+          <p>Kategorija <strong>{{ m.category.categoryName }}</strong> i sve njene biljke bit će trajno obrisane. Ovo se ne može poništiti. Ako su biljke već naručivane, brisanje nije moguće — u tom slučaju je sakrijte.</p>
+        }
+      }
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" (click)="modal.set(null)">Odustani</button>
+        <button type="button" class="btn" [class.btn-danger]="m.type === 'permanent'" [class.btn-primary]="m.type !== 'permanent'" (click)="confirm()" [disabled]="working()">
+          @if (working()) { <span class="spinner"></span> } Potvrdi
+        </button>
+      </div>
+    </div>
+  </div>
+}

@@ -1,14 +1,17 @@
-<div class="admin-wrapper">
-    <aside class="admin-sidebar">
-        <h2>Admin panel</h2>
-        <nav>
-            <a routerLink="dashboard" routerLinkActive="active">Dashboard</a>
-            <a routerLink="orders" routerLinkActive="active">Narudžbe</a>
-            <a routerLink="categories" routerLinkActive="active">Categories</a>
-        </nav>
-    </aside>
-
-    <main class="admin-content">
-        <router-outlet></router-outlet>
-    </main>
+<div class="admin-shell">
+  <aside class="admin-sidebar">
+    <div class="side-head">
+      <span class="eyebrow">Admin panel</span>
+      <strong>Zdravo, {{ auth.displayName() }}</strong>
+    </div>
+    <nav>
+      <a routerLink="dashboard" routerLinkActive="active"><app-icon name="chart" [size]="19" /> Pregled</a>
+      <a routerLink="orders" routerLinkActive="active"><app-icon name="receipt" [size]="19" /> Narudžbe</a>
+      <a routerLink="categories" routerLinkActive="active"><app-icon name="folder" [size]="19" /> Kategorije i biljke</a>
+      <a routerLink="/shop" class="to-shop"><app-icon name="arrowLeft" [size]="19" /> Nazad na shop</a>
+    </nav>
+  </aside>
+  <section class="admin-content">
+    <router-outlet />
+  </section>
 </div>

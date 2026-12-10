@@ -1,34 +1,58 @@
-import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
-import { Router, RouterModule } from '@angular/router';
-import { Cart, CartItem } from '../../../core/models/cart.model';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { CartItem } from '../../../core/models/cart.model';
+import { errorMessage } from '../../../core/models/labels';
 import { CartService } from '../../../core/services/cart.service';
-import { AuthService } from '../../../core/services/auth.service';
+import { ToastService } from '../../../core/services/toast.service';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
 
 @Component({
   selector: 'app-cart',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [RouterLink, DecimalPipe, IconComponent],
   templateUrl: './cart.component.html',
   styleUrl: './cart.component.scss'
 })
 export class CartComponent implements OnInit {
-  cart?: Cart;
-  loading = true;
-  message = '';
-  constructor(private cartService: CartService, private auth: AuthService, private router: Router) {}
+  readonly cartService = inject(CartService);
+  private toast = inject(ToastService);
+
+  readonly loading = signal(true);
+  readonly error = signal(false);
+  readonly busy = signal<number | null>(null);
+
+  readonly cart = this.cartService.cart;
+  readonly problems = computed(() => this.cart().items.filter(i => !i.product.available || i.quantity > i.product.stockQuantity));
+  readonly canCheckout = computed(() => this.cart().items.length > 0 && this.problems().length === 0);
+
   ngOnInit(): void {
-    if (!this.auth.isLoggedIn()) { this.router.navigate(['/login']); return; }
-    this.load();
+    this.cartService.getCart().subscribe({
+      next: () => this.loading.set(false),
+      error: () => { this.error.set(true); this.loading.set(false); }
+    });
   }
-  load(): void {
-    this.cartService.getCart().subscribe({ next: cart => { this.cart = cart; this.loading = false; }, error: () => { this.message = 'Košarica trenutno nije dostupna.'; this.loading = false; } });
+
+  maxFor(item: CartItem): number {
+    return Math.min(100, Math.max(item.product.stockQuantity, 1));
   }
+
   change(item: CartItem, quantity: number): void {
-    if (quantity < 1) return;
-    this.cartService.updateItem(item.productId, quantity).subscribe(cart => this.cart = cart);
+    quantity = Math.floor(quantity);
+    if (!quantity || quantity < 1 || quantity === item.quantity) return;
+    quantity = Math.min(quantity, this.maxFor(item));
+    this.busy.set(item.productId);
+    this.cartService.updateItem(item.productId, quantity).subscribe({
+      next: () => this.busy.set(null),
+      error: err => { this.busy.set(null); this.toast.error(errorMessage(err, 'Količina nije promijenjena.')); }
+    });
   }
+
   remove(item: CartItem): void {
-    this.cartService.removeItem(item.productId).subscribe(cart => this.cart = cart);
+    this.busy.set(item.productId);
+    this.cartService.removeItem(item.productId).subscribe({
+      next: () => { this.busy.set(null); this.toast.info(`${item.product.productName} je uklonjen iz košarice.`); },
+      error: err => { this.busy.set(null); this.toast.error(errorMessage(err, 'Stavka nije uklonjena.')); }
+    });
   }
 }

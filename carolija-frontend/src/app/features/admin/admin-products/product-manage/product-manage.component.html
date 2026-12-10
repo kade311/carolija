@@ -1,72 +1,80 @@
-<div class="manage-container">
-    <div class="header">
-        <h2>{{ isEditMode ? 'Izmijeni proizvod' : 'Dodaj novi proizvod' }}</h2>
-        <p *ngIf="!isEditMode">Kategorija ID: <strong>{{ categoryId }}</strong></p>
-        <p class="error-message" *ngIf="errorMessage">{{ errorMessage }}</p>
-    </div>
-
-    <div class="form-group">
-        <label for="lightRequirement">Svjetlost</label>
-        <select id="lightRequirement" name="lightRequirement" [(ngModel)]="productData.lightRequirement">
-            <option value="Direct">Direktno svjetlo</option>
-            <option value="Indirect">Indirektno svjetlo</option>
-            <option value="Low">Slabo svjetlo</option>
-        </select>
-    </div>
-
-    <div class="form-group">
-        <label for="wateringRequirement">Zalijevanje</label>
-        <select id="wateringRequirement" name="wateringRequirement" [(ngModel)]="productData.wateringRequirement">
-            <option value="Low">Rijetko</option>
-            <option value="Moderate">Umjereno</option>
-            <option value="High">Često</option>
-        </select>
-    </div>
-
-    <form (ngSubmit)="onSubmit()" #productForm="ngForm" class="styled-form">
-        <div class="form-group">
-            <label for="name">Naziv proizvoda</label>
-            <input 
-                type="text" 
-                id="name" 
-                name="name" 
-                [(ngModel)]="productData.name" 
-                required 
-                placeholder="Unesite naziv...">
-        </div>
-
-        <div class="form-group">
-            <label for="price">Cijena (KM)</label>
-            <input 
-                type="number" 
-                id="price" 
-                name="price" 
-                [(ngModel)]="productData.price" 
-                required 
-                placeholder="0.00">
-        </div>
-
-        <div class="form-group">
-            <label for="stockQuantity">Količina na stanju</label>
-            <input type="number" min="0" id="stockQuantity" name="stockQuantity" [(ngModel)]="productData.stockQuantity" required>
-            <small>Unesite 0 ako proizvod trenutno nije na stanju.</small>
-        </div>
-
-        <div class="form-group">
-            <label for="description">Opis proizvoda</label>
-            <textarea 
-                id="description" 
-                name="description" 
-                [(ngModel)]="productData.description" 
-                rows="4" 
-                placeholder="Kratak opis proizvoda..."></textarea>
-        </div>
-
-        <div class="actions">
-            <button type="button" class="cancel-btn" [routerLink]="['/admin/products', categoryId]">Odustani</button>
-            <button type="submit" class="save-btn" [disabled]="!productForm.valid || isSubmitting">
-                {{ isEditMode ? 'Sacuvaj izmjene' : 'Kreiraj proizvod' }}
-            </button>
-        </div>
-    </form>
+<a [routerLink]="backCategoryId ? ['/admin/products', backCategoryId] : ['/admin/categories']" class="back-link"><app-icon name="arrowLeft" [size]="16" /> Nazad</a>
+<div class="page-header">
+  <div><h1>{{ isEditMode() ? 'Uredi biljku' : 'Nova biljka' }}</h1></div>
+  @if (isEditMode()) {
+    <a [routerLink]="['/admin/products/images', id()]" class="btn"><app-icon name="image" [size]="18" /> Slike</a>
+  }
 </div>
+
+@if (loading()) {
+  <div class="loading-center"><div class="spinner"></div></div>
+} @else {
+  <form [formGroup]="form" (ngSubmit)="onSubmit()" class="manage-grid" novalidate>
+    <div class="card">
+      <h3 class="card-title">Osnovno</h3>
+      <div class="field">
+        <label for="name">Naziv biljke</label>
+        <input id="name" class="input" formControlName="name" placeholder="npr. Monstera deliciosa">
+        @if (invalid('name')) { <span class="error-text">Unesite naziv.</span> }
+      </div>
+      <div class="field">
+        <label for="categoryId">Kategorija</label>
+        <select id="categoryId" class="select" formControlName="categoryId">
+          <option [ngValue]="0" disabled>Odaberite kategoriju</option>
+          @for (c of categories(); track c.categoryID) { <option [ngValue]="c.categoryID">{{ c.categoryName }}</option> }
+        </select>
+        @if (invalid('categoryId')) { <span class="error-text">Odaberite kategoriju.</span> }
+      </div>
+      <div class="field">
+        <label for="description">Opis</label>
+        <textarea id="description" class="textarea" formControlName="description" rows="7" placeholder="Opišite biljku: veličina, posebnosti, savjeti za njegu…"></textarea>
+        <span class="hint">{{ form.controls.description.value.length }}/2000</span>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h3 class="card-title">Cijena i zaliha</h3>
+        <div class="form-row">
+          <div class="field">
+            <label for="price">Cijena (KM)</label>
+            <input id="price" class="input" type="number" step="0.5" min="0" formControlName="price" placeholder="0,00">
+            @if (invalid('price')) { <span class="error-text">Cijena mora biti veća od 0.</span> }
+          </div>
+          <div class="field">
+            <label for="stockQuantity">Na stanju (kom.)</label>
+            <input id="stockQuantity" class="input" type="number" min="0" step="1" formControlName="stockQuantity">
+            @if (invalid('stockQuantity')) { <span class="error-text">Unesite 0 ili više.</span> }
+          </div>
+        </div>
+        <span class="hint small muted">Sa zalihom 0 biljka ostaje vidljiva kao „Rasprodano“.</span>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Njega</h3>
+        <span class="label">Svjetlost</span>
+        <div class="segmented">
+          @for (o of lightOptions; track o.value) {
+            <button type="button" [class.active]="form.controls.lightRequirement.value === o.value" (click)="form.controls.lightRequirement.setValue(o.value); form.markAsDirty()">{{ o.label }}</button>
+          }
+        </div>
+        <span class="label">Zalijevanje</span>
+        <div class="segmented">
+          @for (o of waterOptions; track o.value) {
+            <button type="button" [class.active]="form.controls.wateringRequirement.value === o.value" (click)="form.controls.wateringRequirement.setValue(o.value); form.markAsDirty()">{{ o.label }}</button>
+          }
+        </div>
+        <label class="switch"><input type="checkbox" formControlName="isPetFriendly"><span class="track"></span> Sigurna za kućne ljubimce</label>
+      </div>
+
+      @if (errorMessage()) { <div class="alert alert-error"><app-icon name="alert" /> {{ errorMessage() }}</div> }
+
+      <div class="actions">
+        <a [routerLink]="backCategoryId ? ['/admin/products', backCategoryId] : ['/admin/categories']" class="btn btn-ghost">Odustani</a>
+        <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+          @if (submitting()) { <span class="spinner"></span> } {{ isEditMode() ? 'Sačuvaj izmjene' : 'Kreiraj biljku' }}
+        </button>
+      </div>
+    </div>
+  </form>
+}

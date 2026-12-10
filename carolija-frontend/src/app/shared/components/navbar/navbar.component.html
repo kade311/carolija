@@ -1,57 +1,95 @@
-<nav class="navbar">
-    <div class="navbar-container">
-        <a routerLink="/" class="navbar-logo">
-            Carolija
+<header class="site-header" [class.scrolled]="scrolled()">
+  <div class="container header-inner">
+    <a routerLink="/" class="brand" aria-label="Čarolija – početna">
+      <span class="brand-mark"><app-icon name="sprout" [size]="22" /></span>
+      <span class="brand-name">Čarolija</span>
+    </a>
+
+    <nav class="main-nav" [class.open]="menuOpen()" aria-label="Glavna navigacija">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Početna</a>
+      <a routerLink="/shop" routerLinkActive="active">Biljke</a>
+      @if (auth.isAuthenticated()) {
+        <a routerLink="/orders" routerLinkActive="active" class="mobile-only">Moje narudžbe</a>
+        <a routerLink="/favorites" routerLinkActive="active" class="mobile-only">Favoriti</a>
+        <a routerLink="/profile" routerLinkActive="active" class="mobile-only">Profil</a>
+      }
+      @if (auth.isAdminUser()) {
+        <a routerLink="/admin" routerLinkActive="active" class="admin-link">
+          <app-icon name="grid" [size]="16" /> Admin
         </a>
+      }
+      @if (auth.isAuthenticated()) {
+        <button type="button" class="mobile-only nav-logout" (click)="confirmLogout()">Odjava</button>
+      } @else {
+        <a routerLink="/login" class="mobile-only">Prijava</a>
+        <a routerLink="/register" class="mobile-only">Registracija</a>
+      }
+    </nav>
 
-        <div class="menu-toggle" (click)="toggleMenu()">
-            <span [class.open]="isMenuOpen"></span>
-            <span [class.open]="isMenuOpen"></span>
-            <span [class.open]="isMenuOpen"></span>
+    <form class="header-search" (ngSubmit)="submitSearch()" role="search">
+      <app-icon name="search" [size]="18" />
+      <input type="search" name="q" [(ngModel)]="search" placeholder="Pretraži biljke…" aria-label="Pretraži biljke">
+    </form>
+
+    <div class="header-actions">
+      @if (auth.isAuthenticated()) {
+        <a routerLink="/favorites" class="icon-link" aria-label="Favoriti" title="Favoriti">
+          <app-icon name="heart" [size]="21" />
+          @if (favorites.ids().size > 0) { <span class="count">{{ favorites.ids().size }}</span> }
+        </a>
+      }
+      <a routerLink="/cart" class="icon-link" aria-label="Košarica" title="Košarica">
+        <app-icon name="cart" [size]="21" />
+        @if (cart.count() > 0) { <span class="count accent">{{ cart.count() }}</span> }
+      </a>
+
+      @if (auth.isAuthenticated()) {
+        <div class="user-menu">
+          <button type="button" class="user-trigger" (click)="userMenuOpen.set(!userMenuOpen())" [attr.aria-expanded]="userMenuOpen()" aria-haspopup="menu">
+            @if (auth.user()?.avatarUrl) {
+              <img class="avatar" [src]="auth.user()!.avatarUrl" alt="" referrerpolicy="no-referrer">
+            } @else {
+              <span class="avatar">{{ auth.initials() }}</span>
+            }
+            <span class="user-name">{{ auth.displayName() }}</span>
+            <app-icon name="chevronDown" [size]="16" />
+          </button>
+          @if (userMenuOpen()) {
+            <div class="dropdown" role="menu">
+              <div class="dropdown-head">
+                <strong>{{ auth.displayName() }}</strong>
+                <span>{{ auth.getUserEmail() }}</span>
+              </div>
+              <a routerLink="/profile" role="menuitem"><app-icon name="user" [size]="18" /> Moj profil</a>
+              <a routerLink="/orders" role="menuitem"><app-icon name="package" [size]="18" /> Moje narudžbe</a>
+              <a routerLink="/favorites" role="menuitem"><app-icon name="heart" [size]="18" /> Favoriti</a>
+              @if (auth.isAdminUser()) {
+                <a routerLink="/admin" role="menuitem"><app-icon name="grid" [size]="18" /> Admin panel</a>
+              }
+              <button type="button" role="menuitem" class="danger" (click)="confirmLogout()"><app-icon name="logout" [size]="18" /> Odjavi se</button>
+            </div>
+          }
         </div>
+      } @else {
+        <a routerLink="/login" class="btn btn-primary btn-sm desktop-only">Prijava</a>
+      }
 
-        <ul class="nav-links" [class.active]="isMenuOpen">
-            <li><a routerLink="/" routerLinkActive="active-link" [routerLinkActiveOptions]="{exact: true}" (click)="isMenuOpen = false">Pocetna</a></li>
-            <li><a routerLink="/shop" routerLinkActive="active-link" (click)="isMenuOpen = false">Shop</a></li>
-            <li><a routerLink="/cart" routerLinkActive="active-link" (click)="isMenuOpen = false">Košarica</a></li>
-
-            <li *ngIf="authService.isAdmin()">
-                <a routerLink="/admin/dashboard" class="admin-link" (click)="isMenuOpen = false">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 5px; vertical-align: middle;"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
-                    Admin panel
-                </a>
-            </li>
-
-            <li *ngIf="!authService.isLoggedIn()">
-                <a routerLink="/login" class="btn-login" (click)="isMenuOpen = false">Prijava</a>
-            </li>
-
-            <ng-container *ngIf="authService.isLoggedIn()">
-                <li class="user-info">
-                    <span>{{ authService.getUserEmail() }}</span>
-                </li>
-                <li><a routerLink="/orders" routerLinkActive="active-link" (click)="isMenuOpen = false">Moje narudžbe</a></li>
-                <li><a routerLink="/favorites" routerLinkActive="active-link" (click)="isMenuOpen = false">Favoriti</a></li>
-                <li><a routerLink="/profile" routerLinkActive="active-link" (click)="isMenuOpen = false">Profil</a></li>
-                <li>
-                    <button (click)="openLogoutModal()" class="btn-logout">Odjavi se</button>
-                </li>
-            </ng-container>
-        </ul>
+      <button type="button" class="menu-toggle" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-label="Meni">
+        <app-icon [name]="menuOpen() ? 'close' : 'menu'" [size]="24" />
+      </button>
     </div>
-</nav>
+  </div>
+</header>
 
-<div class="modal-overlay" *ngIf="showLogoutModal" (click)="cancelLogout()">
-    <div class="logout-modal" (click)="$event.stopPropagation()">
-        <div class="modal-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ff4081" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-        </div>
-        <h3>Odjava</h3>
-        <p>Jeste li sigurni da se zelite odjaviti sa sistema?</p>
-
-        <div class="modal-actions">
-            <button class="btn-cancel" (click)="cancelLogout()">Odustani</button>
-            <button class="btn-confirm" (click)="logout()">Odjavi se</button>
-        </div>
+@if (showLogoutModal()) {
+  <div class="modal-backdrop" (click)="showLogoutModal.set(false)">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="logout-title" (click)="$event.stopPropagation()">
+      <h3 id="logout-title">Odjava</h3>
+      <p>Jeste li sigurni da se želite odjaviti?</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" (click)="showLogoutModal.set(false)">Odustani</button>
+        <button type="button" class="btn btn-primary" (click)="logout()">Odjavi se</button>
+      </div>
     </div>
-</div>
+  </div>
+}

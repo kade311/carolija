@@ -1,98 +1,105 @@
-import { Injectable } from "@angular/core";
-import { HttpClient, HttpParams } from "@angular/common/http";
-import { Observable } from "rxjs";
-import { Product } from "../models/product.model";
-import { PagedResult } from "../models/paged-result.model";
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
 import { apiBaseUrl } from '../config/api-config';
+import { PagedResult } from '../models/paged-result.model';
+import { Product, ProductFilters } from '../models/product.model';
 
-@Injectable({
-    providedIn: 'root'
-})
-export class ProductService{
-    private apiUrl = `${apiBaseUrl}/api/products`;
+export interface ProductPayload {
+  name: string;
+  description: string;
+  price: number;
+  categoryId: number;
+  lightRequirement: string;
+  wateringRequirement: string;
+  isPetFriendly: boolean;
+  stockQuantity: number;
+}
 
-    constructor(private http: HttpClient){}
+@Injectable({ providedIn: 'root' })
+export class ProductService {
+  private http = inject(HttpClient);
+  private apiUrl = `${apiBaseUrl}/api/products`;
 
-    getProducts(filters: any) : Observable<PagedResult<Product>>{
-        let params = new HttpParams();
+  getProducts(filters: ProductFilters): Observable<PagedResult<Product>> {
+    let params = new HttpParams()
+      .set('pageNumber', String(filters.pageNumber))
+      .set('pageSize', String(filters.pageSize));
 
-        if(filters.categoryId) params = params.set('categoryId', filters.categoryId.toString());
-        if(filters.search) params = params.set('search',filters.search);
-        if(filters.minPrice) params = params.set('minPrice', filters.minPrice.toString());
-        if(filters.maxPrice) params = params.set('maxPrice', filters.maxPrice.toString());
-        if(filters.sortBy) params = params.set('sortBy', filters.sortBy);
-        if(filters.lightRequirement) params = params.set('lightRequirement', filters.lightRequirement);
-        if(filters.wateringRequirement) params = params.set('wateringRequirement', filters.wateringRequirement);
+    if (filters.categoryId) params = params.set('categoryId', String(filters.categoryId));
+    if (filters.search?.trim()) params = params.set('search', filters.search.trim());
+    if (filters.minPrice != null && filters.minPrice !== ('' as any)) params = params.set('minPrice', String(filters.minPrice));
+    if (filters.maxPrice != null && filters.maxPrice !== ('' as any)) params = params.set('maxPrice', String(filters.maxPrice));
+    if (filters.sortBy) params = params.set('sortBy', filters.sortBy);
+    if (filters.lightRequirement) params = params.set('lightRequirement', filters.lightRequirement);
+    if (filters.wateringRequirement) params = params.set('wateringRequirement', filters.wateringRequirement);
+    if (filters.petFriendly) params = params.set('petFriendly', 'true');
+    if (filters.inStock) params = params.set('inStock', 'true');
 
-        params = params.set('pageNumber', filters.pageNumber.toString());
-        params = params.set('pageSize', filters.pageSize.toString());
+    return this.http.get<PagedResult<Product>>(this.apiUrl, { params });
+  }
 
-        return this.http.get<PagedResult<Product>>(this.apiUrl, {params});
-    }
+  getLatestProducts(arraySize = 15): Observable<Product[]> {
+    return this.http.get<Product[]>(`${this.apiUrl}/latest`, { params: { arraySize } });
+  }
 
-    getLatestProducts(arraySize:number=15): Observable<Product[]>{
-        return this.http.get<Product[]>(`${this.apiUrl}/latest?arraySize=${arraySize}`);
-    }
+  getProductById(id: number): Observable<Product> {
+    return this.http.get<Product>(`${this.apiUrl}/${id}`);
+  }
 
-    getProductsByCategoryId(categoryId: number, search:string ='', pageNumber:number =1, pageSize:number=20): Observable<PagedResult<Product>>{
-        let params = new HttpParams()
-        .set('search',search)
-        .set('pageNumber', pageNumber.toString())
-        .set('pageSize',pageSize.toString());
-        return this.http.get<PagedResult<Product>>(`${this.apiUrl}/category/${categoryId}`, {params})
-    }
+  getRelated(id: number, count = 4): Observable<Product[]> {
+    return this.http.get<Product[]>(`${this.apiUrl}/${id}/related`, { params: { count } });
+  }
 
-    getProductsByCategoryAdmin(categoryId: number, search:string ='', pageNumber:number =1, pageSize:number=20): Observable<PagedResult<Product>>{
-        let params = new HttpParams()
-        .set('search',search)
-        .set('pageNumber', pageNumber.toString())
-        .set('pageSize',pageSize.toString());
-        return this.http.get<PagedResult<Product>>(`${this.apiUrl}/admin/category/${categoryId}`, {params})
-    }
+  // ---------- Admin ----------
 
-    deleteProduct(id: number): Observable<any>{
-        return this.http.delete<Product>(`${this.apiUrl}/${id}`)
-    }
+  getProductAdmin(id: number): Observable<Product> {
+    return this.http.get<Product>(`${this.apiUrl}/admin/${id}`);
+  }
 
-    permanentlyDeleteProduct(id: number): Observable<void> {
-        return this.http.delete<void>(`${this.apiUrl}/${id}/permanent`);
-    }
+  getProductsByCategoryAdmin(categoryId: number, search = '', pageNumber = 1, pageSize = 25, sortBy = 'name_asc'): Observable<PagedResult<Product>> {
+    const params = new HttpParams()
+      .set('search', search)
+      .set('sortBy', sortBy)
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    return this.http.get<PagedResult<Product>>(`${this.apiUrl}/admin/category/${categoryId}`, { params });
+  }
 
-    updateStock(id: number, stockQuantity: number): Observable<{ productId: number; stockQuantity: number }> {
-        return this.http.put<{ productId: number; stockQuantity: number }>(`${this.apiUrl}/${id}/stock`, { stockQuantity });
-    }
+  addProduct(payload: ProductPayload): Observable<Product> {
+    return this.http.post<Product>(this.apiUrl, this.toFormData(payload));
+  }
 
-    restoreProduct(id: number) : Observable<Product>{
-        return this.http.put<Product>(`${this.apiUrl}/restore/${id}`, {})
-    }
+  updateProduct(id: number, payload: ProductPayload): Observable<Product> {
+    return this.http.put<Product>(`${this.apiUrl}/${id}`, this.toFormData(payload));
+  }
 
-    addProduct(name: string, description: string, price: number, categoryId: number, lightRequirement = 'Indirect', wateringRequirement = 'Moderate', isPetFriendly = false, stockQuantity = 0) : Observable<Product>{
-        const formData = new FormData();
-        formData.append('name', name);
-        formData.append('description', description);
-        formData.append('price', price.toString());
-        formData.append('categoryId', categoryId.toString());
-        formData.append('lightRequirement', lightRequirement);
-        formData.append('wateringRequirement', wateringRequirement);
-        formData.append('isPetFriendly', isPetFriendly.toString());
-        formData.append('stockQuantity', stockQuantity.toString());
+  deleteProduct(id: number): Observable<unknown> {
+    return this.http.delete(`${this.apiUrl}/${id}`);
+  }
 
-        return this.http.post<Product>(this.apiUrl, formData);
-    }
+  restoreProduct(id: number): Observable<unknown> {
+    return this.http.put(`${this.apiUrl}/restore/${id}`, {});
+  }
 
-    getProductById(id:number): Observable<Product>{
-        return this.http.get<Product>(`${this.apiUrl}/${id}`)
-    };
+  permanentlyDeleteProduct(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/${id}/permanent`);
+  }
 
-    updateProduct(id: number, name: string, description: string, price: number, lightRequirement = 'Indirect', wateringRequirement = 'Moderate', isPetFriendly = false, stockQuantity = 0) : Observable<Product>{
-        const formData = new FormData();
-        formData.append('name', name);
-        formData.append('description', description);
-        formData.append('price', price.toString());
-        formData.append('lightRequirement', lightRequirement);
-        formData.append('wateringRequirement', wateringRequirement);
-        formData.append('isPetFriendly', isPetFriendly.toString());
-        formData.append('stockQuantity', stockQuantity.toString());
-        return this.http.put<Product>(`${this.apiUrl}/${id}`, formData);
-    }
+  updateStock(id: number, stockQuantity: number): Observable<{ productId: number; stockQuantity: number }> {
+    return this.http.put<{ productId: number; stockQuantity: number }>(`${this.apiUrl}/${id}/stock`, { stockQuantity });
+  }
+
+  private toFormData(payload: ProductPayload): FormData {
+    const formData = new FormData();
+    formData.append('name', payload.name);
+    formData.append('description', payload.description ?? '');
+    formData.append('price', String(payload.price));
+    formData.append('categoryId', String(payload.categoryId));
+    formData.append('lightRequirement', payload.lightRequirement);
+    formData.append('wateringRequirement', payload.wateringRequirement);
+    formData.append('isPetFriendly', String(payload.isPetFriendly));
+    formData.append('stockQuantity', String(payload.stockQuantity));
+    return formData;
+  }
 }

@@ -1,15 +1,137 @@
-<main class="profile-page">
-  <a routerLink="/" class="back-link">← Početna</a>
-  <h1>Moj profil</h1>
-  <form [formGroup]="form" (ngSubmit)="save()" class="profile-card">
-    <label>Ime i prezime <input formControlName="fullName"></label>
-    <small *ngIf="form.controls.fullName.touched && form.controls.fullName.invalid">Unesite ime i prezime.</small>
-    <label>Adresa <textarea formControlName="address" rows="3"></textarea></label>
-    <small *ngIf="form.controls.address.touched && form.controls.address.invalid">Unesite adresu.</small>
-    <label>Telefon <input formControlName="phone" type="tel"></label>
-    <small *ngIf="form.controls.phone.touched && form.controls.phone.invalid">Unesite telefon.</small>
-    <p class="success" *ngIf="message">{{ message }}</p>
-    <p class="error" *ngIf="errorMessage">{{ errorMessage }}</p>
-    <button type="submit" [disabled]="saving">{{ saving ? 'Spremanje...' : 'Sačuvaj podatke' }}</button>
-  </form>
-</main>
+<div class="container page">
+  @if (loading()) {
+    <div class="skeleton" style="height: 170px; border-radius: 24px; margin-bottom: 1.5rem"></div>
+    <div class="skeleton" style="height: 420px; border-radius: 24px"></div>
+  } @else if (profile()) {
+    @let p = profile()!;
+    <section class="profile-hero card">
+      <div class="identity">
+        @if (p.avatarUrl) {
+          <img class="avatar big" [src]="p.avatarUrl" alt="" referrerpolicy="no-referrer">
+        } @else {
+          <span class="avatar big">{{ auth.initials() }}</span>
+        }
+        <div>
+          <h1>{{ p.fullName || 'Moj profil' }}</h1>
+          <p class="muted">{{ p.email }} · član od {{ p.memberSince | date:'MMMM y.' }}</p>
+        </div>
+      </div>
+      <div class="stats">
+        <a routerLink="/orders" class="stat"><strong>{{ p.stats.orderCount }}</strong><span>narudžbi</span></a>
+        <a routerLink="/favorites" class="stat"><strong>{{ p.stats.favoriteCount }}</strong><span>favorita</span></a>
+        <div class="stat"><strong>{{ p.stats.totalSpent | number:'1.0-0' }} KM</strong><span>ukupno</span></div>
+      </div>
+    </section>
+
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" [class.active]="tab() === 'details'" (click)="tab.set('details')"><app-icon name="user" [size]="18" /> Lični podaci</button>
+      <button type="button" role="tab" [class.active]="tab() === 'security'" (click)="tab.set('security')"><app-icon name="lock" [size]="18" /> Sigurnost</button>
+    </div>
+
+    @if (tab() === 'details') {
+      <form [formGroup]="form" (ngSubmit)="save()" class="card" novalidate>
+        <h3 class="card-title">Osnovni podaci</h3>
+        <div class="form-row">
+          <div class="field">
+            <label for="firstName">Ime</label>
+            <input id="firstName" class="input" formControlName="firstName" autocomplete="given-name">
+            @if (invalid('firstName')) { <span class="error-text">Unesite ime.</span> }
+          </div>
+          <div class="field">
+            <label for="lastName">Prezime</label>
+            <input id="lastName" class="input" formControlName="lastName" autocomplete="family-name">
+          </div>
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" class="input" [value]="p.email" disabled>
+        </div>
+
+        <h3 class="card-title section-title">Adresa za dostavu</h3>
+        <p class="muted small">Ovi podaci se automatski popunjavaju pri narudžbi.</p>
+        <div class="form-row">
+          <div class="field">
+            <label for="phone">Telefon</label>
+            <input id="phone" class="input" type="tel" formControlName="phone" autocomplete="tel">
+            @if (invalid('phone')) { <span class="error-text">Broj telefona nije ispravan.</span> }
+          </div>
+          <div class="field">
+            <label for="address">Ulica i broj</label>
+            <input id="address" class="input" formControlName="address" autocomplete="street-address">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="city">Grad</label>
+            <input id="city" class="input" formControlName="city" autocomplete="address-level2">
+          </div>
+          <div class="field">
+            <label for="postalCode">Poštanski broj</label>
+            <input id="postalCode" class="input" formControlName="postalCode" autocomplete="postal-code">
+          </div>
+        </div>
+        <div class="field">
+          <label for="deliveryNote">Napomena za dostavu</label>
+          <textarea id="deliveryNote" class="textarea" formControlName="deliveryNote" rows="2" placeholder="Npr. sprat, interfon, najbolje vrijeme za poziv…"></textarea>
+        </div>
+        <label class="switch"><input type="checkbox" formControlName="newsletterOptIn"><span class="track"></span> Obavijestite me kad stignu nove biljke</label>
+
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" (click)="applyProfile(p)" [disabled]="form.pristine">Poništi</button>
+          <button type="submit" class="btn btn-primary" [disabled]="saving() || form.pristine">
+            @if (saving()) { <span class="spinner"></span> } Sačuvaj promjene
+          </button>
+        </div>
+      </form>
+    } @else {
+      <div class="card">
+        <h3 class="card-title">Načini prijave</h3>
+        <div class="login-method">
+          <span class="lm-icon google">G</span>
+          <div><strong>Google</strong><span class="muted small">{{ auth.user()?.hasGoogleLogin ? 'Povezan' : 'Nije povezan — prijavite se jednom preko Google-a da ga povežete' }}</span></div>
+          @if (auth.user()?.hasGoogleLogin) { <span class="badge"><app-icon name="check" [size]="12" /> Aktivno</span> }
+        </div>
+        <div class="login-method">
+          <span class="lm-icon"><app-icon name="mail" [size]="18" /></span>
+          <div><strong>Email i lozinka</strong><span class="muted small">{{ p.hasPassword ? 'Lozinka je postavljena' : 'Lozinka nije postavljena' }}</span></div>
+          @if (p.hasPassword) { <span class="badge"><app-icon name="check" [size]="12" /> Aktivno</span> }
+        </div>
+      </div>
+
+      <form [formGroup]="passwordForm" (ngSubmit)="changePassword()" class="card" novalidate>
+        <h3 class="card-title">{{ p.hasPassword ? 'Promjena lozinke' : 'Postavite lozinku' }}</h3>
+        @if (!p.hasPassword) { <p class="muted small">Vaš nalog koristi Google prijavu. Postavite lozinku ako se želite prijavljivati i emailom.</p> }
+        @if (p.hasPassword) {
+          <div class="field">
+            <label for="currentPassword">Trenutna lozinka</label>
+            <input id="currentPassword" class="input" type="password" formControlName="currentPassword" autocomplete="current-password">
+          </div>
+        }
+        <div class="form-row">
+          <div class="field">
+            <label for="newPassword">Nova lozinka</label>
+            <input id="newPassword" class="input" type="password" formControlName="newPassword" autocomplete="new-password">
+            <span class="hint">Najmanje 8 karaktera, veliko i malo slovo te broj.</span>
+          </div>
+          <div class="field">
+            <label for="confirmPassword">Ponovite lozinku</label>
+            <input id="confirmPassword" class="input" type="password" formControlName="confirmPassword" autocomplete="new-password">
+            @if (passwordForm.errors?.['mismatch'] && passwordForm.controls.confirmPassword.touched) { <span class="error-text">Lozinke se ne podudaraju.</span> }
+          </div>
+        </div>
+        @if (passwordError()) { <div class="alert alert-error"><app-icon name="alert" /> {{ passwordError() }}</div> }
+        <div class="actions">
+          <button type="submit" class="btn btn-primary" [disabled]="savingPassword()">
+            @if (savingPassword()) { <span class="spinner"></span> } {{ p.hasPassword ? 'Promijeni lozinku' : 'Postavi lozinku' }}
+          </button>
+        </div>
+      </form>
+    }
+  } @else {
+    <div class="empty-state">
+      <div class="empty-icon"><app-icon name="alert" /></div>
+      <h3>Profil se trenutno ne može učitati</h3>
+      <p>Pokušajte osvježiti stranicu.</p>
+    </div>
+  }
+</div>

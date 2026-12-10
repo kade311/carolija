@@ -1,31 +1,40 @@
-import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { apiBaseUrl } from '../config/api-config';
-
-export interface CheckoutRequest {
-  customerName: string;
-  address: string;
-  phone: string;
-}
+import { AdminSummary, CheckoutRequest, Order, OrderStatus } from '../models/order.model';
+import { PagedResult } from '../models/paged-result.model';
 
 @Injectable({ providedIn: 'root' })
 export class OrderService {
+  private http = inject(HttpClient);
   private apiUrl = `${apiBaseUrl}/api/orders`;
-  constructor(private http: HttpClient) {}
+
   create(request: CheckoutRequest): Observable<{ orderId: number; totalAmount: number }> {
     return this.http.post<{ orderId: number; totalAmount: number }>(this.apiUrl, request);
   }
-  getMine(): Observable<any[]> { return this.http.get<any[]>(this.apiUrl); }
-  cancel(id: number): Observable<{ orderId: number; status: string }> {
-    return this.http.post<{ orderId: number; status: string }>(`${this.apiUrl}/${id}/cancel`, {});
+
+  getMine(): Observable<Order[]> {
+    return this.http.get<Order[]>(this.apiUrl);
   }
-  getAdmin(status = ''): Observable<any[]> {
-    const url = status ? `${this.apiUrl}/admin?status=${encodeURIComponent(status)}` : `${this.apiUrl}/admin`;
-    return this.http.get<any[]>(url);
+
+  cancel(id: number): Observable<{ orderId: number; status: OrderStatus }> {
+    return this.http.post<{ orderId: number; status: OrderStatus }>(`${this.apiUrl}/${id}/cancel`, {});
   }
-  updateStatus(id: number, status: string): Observable<{ orderId: number; status: string }> {
-    return this.http.put<{ orderId: number; status: string }>(`${this.apiUrl}/${id}/status`, { status });
+
+  getAdmin(options: { status?: string; search?: string; pageNumber?: number; pageSize?: number } = {}): Observable<PagedResult<Order>> {
+    let params = new HttpParams();
+    if (options.status) params = params.set('status', options.status);
+    if (options.search) params = params.set('search', options.search);
+    params = params.set('pageNumber', String(options.pageNumber ?? 1)).set('pageSize', String(options.pageSize ?? 25));
+    return this.http.get<PagedResult<Order>>(`${this.apiUrl}/admin`, { params });
   }
-  getSummary(): Observable<any> { return this.http.get<any>(`${this.apiUrl}/admin/summary`); }
+
+  updateStatus(id: number, status: OrderStatus): Observable<{ orderId: number; status: OrderStatus }> {
+    return this.http.put<{ orderId: number; status: OrderStatus }>(`${this.apiUrl}/${id}/status`, { status });
+  }
+
+  getSummary(): Observable<AdminSummary> {
+    return this.http.get<AdminSummary>(`${this.apiUrl}/admin/summary`);
+  }
 }

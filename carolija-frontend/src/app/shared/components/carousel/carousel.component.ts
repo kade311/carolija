@@ -1,53 +1,54 @@
-import { AfterViewInit, Component, ElementRef, Input, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { AfterViewInit, Component, ElementRef, OnDestroy, ViewChild, input } from '@angular/core';
 import { Product } from '../../../core/models/product.model';
-import { Router } from '@angular/router';
+import { ProductCardComponent } from '../product-card/product-card.component';
+import { IconComponent } from '../icon/icon.component';
 
 @Component({
   selector: 'app-carousel',
-  imports: [CommonModule],
+  imports: [ProductCardComponent, IconComponent],
   templateUrl: './carousel.component.html',
   styleUrl: './carousel.component.scss'
 })
-export class CarouselComponent implements OnInit, AfterViewInit, OnDestroy {
-  @Input() items: Product[] = [];
+export class CarouselComponent implements AfterViewInit, OnDestroy {
+  readonly items = input<Product[]>([]);
+  readonly autoplayMs = input(4500);
+
   @ViewChild('track') track?: ElementRef<HTMLDivElement>;
   private rotationTimer?: ReturnType<typeof setInterval>;
-
-  constructor(private router: Router){}
-
-  ngOnInit(): void {
-      if(this.items.length === 0){
-        console.warn('Carousel: nema proizvoda a prikaz');
-      }
-  }
+  private paused = false;
 
   ngAfterViewInit(): void {
-    this.rotationTimer = setInterval(() => this.scroll(1), 3500);
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!reduceMotion) {
+      this.rotationTimer = setInterval(() => {
+        if (!this.paused && document.visibilityState === 'visible') this.scroll(1);
+      }, this.autoplayMs());
+    }
   }
 
   ngOnDestroy(): void {
-    if (this.rotationTimer) {
-      clearInterval(this.rotationTimer);
-    }
+    clearInterval(this.rotationTimer);
+  }
+
+  pause(value: boolean): void {
+    this.paused = value;
   }
 
   scroll(direction: number): void {
     const element = this.track?.nativeElement;
-    if (!element) {
-      return;
-    }
+    if (!element) return;
 
-    const nextPosition = element.scrollLeft + direction * 310;
-    if (direction > 0 && nextPosition + element.clientWidth >= element.scrollWidth - 8) {
+    const card = element.querySelector<HTMLElement>('.slide');
+    const step = card ? card.offsetWidth + 20 : 300;
+
+    if (direction > 0 && element.scrollLeft + element.clientWidth >= element.scrollWidth - 8) {
       element.scrollTo({ left: 0, behavior: 'smooth' });
       return;
     }
-
-    element.scrollBy({ left: direction * 310, behavior: 'smooth' });
-  }
-
-  openProduct(product: Product): void {
-    this.router.navigate(['/products', product.productId]);
+    if (direction < 0 && element.scrollLeft <= 4) {
+      element.scrollTo({ left: element.scrollWidth, behavior: 'smooth' });
+      return;
+    }
+    element.scrollBy({ left: direction * step, behavior: 'smooth' });
   }
 }

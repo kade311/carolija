@@ -1,46 +1,111 @@
-<main class="details-page">
-  <a routerLink="/shop" class="back-link">← Nazad na shop</a>
+<div class="container page">
+  <a routerLink="/shop" class="back-link"><app-icon name="arrowLeft" [size]="16" /> Nazad na biljke</a>
 
-  <div *ngIf="loading" class="state-card">Učitavanje proizvoda...</div>
-  <div *ngIf="!loading && errorMessage" class="state-card error">{{ errorMessage }}</div>
-
-  <section *ngIf="!loading && product" class="product-details">
-    <div class="gallery">
-      <div class="main-image">
-        <img *ngIf="selectedImage; else noImage" [src]="selectedImage" [alt]="product.productName">
-        <ng-template #noImage><span>Slika nije dostupna</span></ng-template>
+  @if (loading()) {
+    <div class="details">
+      <div class="skeleton" style="aspect-ratio: 1; border-radius: 28px"></div>
+      <div class="stack">
+        <div class="skeleton" style="height: 18px; width: 30%"></div>
+        <div class="skeleton" style="height: 44px; width: 80%"></div>
+        <div class="skeleton" style="height: 32px; width: 25%"></div>
+        <div class="skeleton" style="height: 120px"></div>
       </div>
-      <div class="thumbnails" *ngIf="images.length > 1">
-        <button *ngFor="let image of images" type="button" [class.selected]="image.imageUrl === selectedImage"
-          (click)="selectImage(image)" [attr.aria-label]="'Prikaži sliku ' + product.productName">
-          <img [src]="image.imageUrl" [alt]="product.productName">
-        </button>
+    </div>
+  } @else if (notFound() || !product()) {
+    <div class="empty-state">
+      <div class="empty-icon"><app-icon name="leaf" /></div>
+      <h3>Biljka nije pronađena</h3>
+      <p>Možda je rasprodana ili uklonjena iz ponude.</p>
+      <a routerLink="/shop" class="btn btn-primary">Pogledaj druge biljke</a>
+    </div>
+  } @else {
+    @let p = product()!;
+    <div class="details fade-up">
+      <div class="gallery">
+        <div class="main-image">
+          @if (selectedImage()) {
+            <img [src]="selectedImage()" [alt]="p.productName">
+          } @else {
+            <div class="no-image"><app-icon name="leaf" [size]="64" /><span>Slika uskoro</span></div>
+          }
+          @if (soldOut()) { <span class="badge badge-dark sold-badge">Rasprodano</span> }
+        </div>
+        @if (images().length > 1) {
+          <div class="thumbs">
+            @for (img of images(); track img.imageID) {
+              <button type="button" [class.active]="img.imageUrl === selectedImage()" (click)="selectedImage.set(img.imageUrl)" [attr.aria-label]="'Prikaži sliku ' + ($index + 1)">
+                <img [src]="img.imageUrl" alt="" loading="lazy">
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="info">
+        @if (p.categoryName) {
+          <a class="eyebrow" routerLink="/shop" [queryParams]="{ categoryId: p.categoryID }">{{ p.categoryName }}</a>
+        }
+        <h1>{{ p.productName }}</h1>
+        <div class="price-row">
+          <span class="price big">{{ p.productPrice | number:'1.2-2' }} KM</span>
+          @if (soldOut()) {
+            <span class="badge badge-danger">Trenutno rasprodano</span>
+          } @else if (stock() <= 3) {
+            <span class="badge badge-warning">Još samo {{ stock() }} kom.</span>
+          } @else {
+            <span class="badge"><app-icon name="check" [size]="13" /> Na stanju</span>
+          }
+        </div>
+
+        <div class="care-grid">
+          <div class="care-item"><span class="ci sun"><app-icon name="sun" [size]="20" /></span><div><strong>{{ lightLabel() }}</strong><span>Svjetlost</span></div></div>
+          <div class="care-item"><span class="ci water"><app-icon name="droplet" [size]="20" /></span><div><strong>{{ waterLabel() }}</strong><span>Njega</span></div></div>
+          <div class="care-item"><span class="ci pet"><app-icon name="paw" [size]="20" /></span><div><strong>{{ p.isPetFriendly ? 'Sigurna' : 'Nije sigurna' }}</strong><span>za kućne ljubimce</span></div></div>
+        </div>
+
+        @if (!soldOut()) {
+          <div class="buy">
+            <div class="stepper" aria-label="Količina">
+              <button type="button" (click)="setQuantity(quantity() - 1)" [disabled]="quantity() <= 1" aria-label="Smanji"><app-icon name="minus" [size]="16" /></button>
+              <input type="number" [value]="quantity()" (change)="setQuantity(+$any($event.target).value)" min="1" [max]="maxQuantity()" aria-label="Količina">
+              <button type="button" (click)="setQuantity(quantity() + 1)" [disabled]="quantity() >= maxQuantity()" aria-label="Povećaj"><app-icon name="plus" [size]="16" /></button>
+            </div>
+            <button type="button" class="btn btn-primary btn-lg add" (click)="addToCart()" [disabled]="adding()">
+              @if (adding()) { <span class="spinner"></span> } @else { <app-icon name="cart" [size]="18" /> }
+              Dodaj u košaricu
+            </button>
+          </div>
+        } @else {
+          <div class="alert alert-info"><app-icon name="info" /> Ova biljka se upravo razmnožava u plasteniku. Dodajte je u favorite i provjerite uskoro ponovo.</div>
+        }
+
+        <div class="secondary-actions">
+          <button type="button" class="btn btn-ghost" (click)="toggleFavorite()" [class.fav-active]="isFavorite()">
+            <app-icon name="heart" [size]="18" [filled]="isFavorite()" /> {{ isFavorite() ? 'U favoritima' : 'Dodaj u favorite' }}
+          </button>
+          <button type="button" class="btn btn-ghost" (click)="share()"><app-icon name="arrowRight" [size]="18" /> Podijeli</button>
+        </div>
+
+        <div class="description">
+          <h2>O biljci</h2>
+          <p>{{ p.productDescription || 'Opis ove biljke uskoro dolazi. Za sva pitanja o njezi slobodno nas kontaktirajte.' }}</p>
+        </div>
+
+        <div class="tips">
+          <h2>Savjeti za njegu</h2>
+          @if (lightTip()) { <p><app-icon name="sun" [size]="16" /> {{ lightTip() }}</p> }
+          @if (waterTip()) { <p><app-icon name="droplet" [size]="16" /> {{ waterTip() }}</p> }
+        </div>
       </div>
     </div>
 
-    <div class="product-info">
-      <span class="eyebrow">Detalji proizvoda</span>
-      <h1>{{ product.productName }}</h1>
-      <p class="price">{{ product.productPrice | number:'1.2-2' }} KM</p>
-      <span class="availability" [class.unavailable]="!product.available || isSoldOut()">
-        {{ product.available && !isSoldOut() ? 'Dostupno' : 'Rasprodano' }}
-      </span>
-      <div class="plant-badges">
-        <span>☀ {{ product.lightRequirement }}</span>
-        <span>💧 {{ product.wateringRequirement }}</span>
-      </div>
-      <div class="purchase" *ngIf="product.available && !isSoldOut()">
-        <label>Količina <input type="number" min="1" max="100" [(ngModel)]="quantity"></label>
-        <button type="button" class="primary-button" (click)="addToCart()">Dodaj u košaricu</button>
-        <button type="button" class="favorite-button" (click)="toggleFavorite()">
-          {{ isFavorite ? '♥ Ukloni iz favorita' : '♡ Dodaj u favorite' }}
-        </button>
-      </div>
-      <p *ngIf="actionMessage" class="action-message">{{ actionMessage }}</p>
-      <div class="description">
-        <h2>Opis</h2>
-        <p>{{ product.productDescription || 'Opis ovog proizvoda trenutno nije dostupan.' }}</p>
-      </div>
-    </div>
-  </section>
-</main>
+    @if (related().length > 0) {
+      <section class="related">
+        <h2>Možda vam se svidi</h2>
+        <div class="grid grid-products">
+          @for (r of related(); track r.productId) { <app-product-card [product]="r" /> }
+        </div>
+      </section>
+    }
+  }
+</div>

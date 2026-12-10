@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace carolijaAPI.Models
 {
@@ -6,9 +7,13 @@ namespace carolijaAPI.Models
     {
         [Key] public int ImageID { get; set; }
         public int ProductID { get; set; }
-        public string? ImageUrl { get; set; }
-        public bool isMain { get; set; } = false;
-        public Product? Product { get; set; }
 
+        [MaxLength(500)]
+        public string? ImageUrl { get; set; }
+
+        [Column("isMain")]
+        public bool IsMain { get; set; } = false;
+
+        public Product? Product { get; set; }
     }
 }

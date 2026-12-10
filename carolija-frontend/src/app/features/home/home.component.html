@@ -1,27 +1,130 @@
-<div class="homepage-container">
-    
-    <section class="carousel-section">
-        <h2 class="section-title">Novo u ponudi</h2>
-        <app-carousel [items]="latestAddedProducts"></app-carousel>
-    </section>
+<section class="hero">
+  <div class="container hero-inner">
+    <div class="hero-copy fade-up">
+      <span class="hero-tag"><app-icon name="sparkle" [size]="16" /> Preko 500 vrsta biljaka</span>
+      <h1>Biljke uzgojene s ljubavlju, <em>spremne za vaš dom.</em></h1>
+      <p>Svaka biljka u Čaroliji raste u našem plasteniku — od reznice do zdrave, bujne biljke. Izaberite svoju i naručite u par klikova.</p>
+      <div class="hero-actions">
+        <a routerLink="/shop" class="btn btn-primary btn-lg">Pogledaj biljke <app-icon name="arrowRight" [size]="18" /></a>
+        @if (!auth.isAuthenticated()) {
+          <a routerLink="/register" class="btn btn-lg">Napravi nalog</a>
+        }
+      </div>
+      <ul class="hero-stats">
+        <li><strong>500+</strong><span>biljaka u ponudi</span></li>
+        <li><strong>100%</strong><span>domaći uzgoj</span></li>
+        <li><strong>❤</strong><span>njegovane ručno</span></li>
+      </ul>
+    </div>
 
-    <section class="categories-section">
-        <h2 class="section-title">Kategorije</h2>
-        <div class="category-grid">
-            <div
-                *ngFor="let cat of categories"
-                class="category-card"
-                [routerLink]="['/shop']"
-                [queryParams]="{ categoryId: cat.categoryID }">
-                <div class="category-image-wrapper">
-                    <img [src]="cat.imageUrl" [alt]="cat.categoryName">
-                </div>
-                <div class="category-info">
-                    <h3>{{cat.categoryName}}</h3>
-                    <p *ngIf="cat.categoryDescription">{{cat.categoryDescription}}</p>
-                </div>
-            </div>
+    <div class="hero-visual" aria-hidden="true">
+      <div class="blob"></div>
+      <div class="pot-card card-a">
+        @if (heroImage(0); as src) {
+          <img [src]="src" alt="">
+        } @else {
+          <app-icon name="leaf" [size]="64" />
+        }
+      </div>
+      <div class="pot-card card-b">
+        @if (heroImage(1); as src) {
+          <img [src]="src" alt="">
+        } @else {
+          <app-icon name="sprout" [size]="56" />
+        }
+      </div>
+      <div class="floating-note">
+        <app-icon name="sun" [size]="18" />
+        <div><strong>Savjet</strong><span>Većina sobnih biljaka voli jako, ali indirektno svjetlo.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section benefits-section">
+  <div class="container grid grid-4">
+    @for (b of benefits; track b.title) {
+      <div class="benefit">
+        <span class="benefit-icon"><app-icon [name]="b.icon" [size]="22" /></span>
+        <h3>{{ b.title }}</h3>
+        <p>{{ b.text }}</p>
+      </div>
+    }
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">Svježe iz plastenika</span>
+        <h2>Novo u ponudi</h2>
+      </div>
+    </div>
+
+    @if (loadingProducts()) {
+      <div class="grid grid-products">
+        @for (s of skeletons; track $index) {
+          <div><div class="skeleton" style="aspect-ratio: 4/5; border-radius: 24px"></div><div class="skeleton" style="height: 18px; margin-top: 12px; width: 70%"></div></div>
+        }
+      </div>
+    } @else if (latest().length > 0) {
+      <app-carousel [items]="latest()" />
+      <div class="center-link">
+        <a routerLink="/shop" [queryParams]="{ sortBy: 'newest' }" class="btn">Pogledaj sve nove biljke <app-icon name="arrowRight" [size]="16" /></a>
+      </div>
+    } @else {
+      <div class="empty-state">
+        <div class="empty-icon"><app-icon name="sprout" /></div>
+        <h3>Uskoro nove biljke</h3>
+        <p>Trenutno pripremamo novu ponudu. Navratite ponovo uskoro!</p>
+      </div>
+    }
+  </div>
+</section>
+
+@if (loadingCategories() || categories().length > 0) {
+  <section class="section categories-section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Pronađite svoju biljku</span>
+          <h2>Kategorije</h2>
         </div>
-    </section>
+      </div>
+      <div class="category-grid">
+        @if (loadingCategories()) {
+          @for (s of skeletons; track $index) { <div class="skeleton" style="height: 220px; border-radius: 24px"></div> }
+        }
+        @for (cat of categories(); track cat.categoryID) {
+          <a class="category-card" [routerLink]="['/shop']" [queryParams]="{ categoryId: cat.categoryID }">
+            @if (cat.imageUrl) {
+              <img [src]="cat.imageUrl" [alt]="cat.categoryName" loading="lazy">
+            } @else {
+              <div class="category-placeholder"><app-icon name="leaf" [size]="48" /></div>
+            }
+            <div class="category-overlay">
+              <h3>{{ cat.categoryName }}</h3>
+              @if (cat.productCount) { <span>{{ cat.productCount }} {{ cat.productCount === 1 ? 'biljka' : 'biljaka' }}</span> }
+            </div>
+          </a>
+        }
+      </div>
+    </div>
+  </section>
+}
 
-</div>
+<section class="section">
+  <div class="container">
+    <div class="cta">
+      <div>
+        <h2>Niste sigurni koja biljka je za vas?</h2>
+        <p>Filtrirajte po svjetlu, zalijevanju ili pronađite biljke sigurne za kućne ljubimce.</p>
+      </div>
+      <div class="row">
+        <a routerLink="/shop" [queryParams]="{ petFriendly: true }" class="btn btn-lg"><app-icon name="paw" [size]="18" /> Sigurne za ljubimce</a>
+        <a routerLink="/shop" [queryParams]="{ lightRequirement: 'Low' }" class="btn btn-lg btn-soft"><app-icon name="sun" [size]="18" /> Za tamnije prostore</a>
+      </div>
+    </div>
+  </div>
+</section>

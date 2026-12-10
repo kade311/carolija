@@ -27,7 +27,10 @@ namespace carolijaAPI.Models
         [Range(1, int.MaxValue)]
         public int CategoryId { get; set; }
 
+        [RegularExpression("^(Direct|Indirect|Low)$", ErrorMessage = "Nepoznata vrijednost za svjetlost.")]
         public string LightRequirement { get; set; } = "Indirect";
+
+        [RegularExpression("^(Low|Moderate|High)$", ErrorMessage = "Nepoznata vrijednost za zalijevanje.")]
         public string WateringRequirement { get; set; } = "Moderate";
         public bool IsPetFriendly { get; set; }
         [Range(0, int.MaxValue)]
@@ -36,6 +39,9 @@ namespace carolijaAPI.Models
 
     public class UpdateProductRequest
     {
+        /// <summary>Opcionalno premjestanje proizvoda u drugu kategoriju.</summary>
+        public int? CategoryId { get; set; }
+
         [Required]
         [MaxLength(150)]
         public string Name { get; set; } = string.Empty;
@@ -46,7 +52,10 @@ namespace carolijaAPI.Models
         [Range(typeof(decimal), "0.01", "9999999")]
         public decimal Price { get; set; }
 
+        [RegularExpression("^(Direct|Indirect|Low)$", ErrorMessage = "Nepoznata vrijednost za svjetlost.")]
         public string LightRequirement { get; set; } = "Indirect";
+
+        [RegularExpression("^(Low|Moderate|High)$", ErrorMessage = "Nepoznata vrijednost za zalijevanje.")]
         public string WateringRequirement { get; set; } = "Moderate";
         public bool IsPetFriendly { get; set; }
         [Range(0, int.MaxValue)]
@@ -60,6 +69,7 @@ namespace carolijaAPI.Models
         public string? CategoryDescription { get; set; }
         public string? ImageUrl { get; set; }
         public bool IsDeleted { get; set; }
+        public int ProductCount { get; set; }
     }
 
     public class ProductImageDto
@@ -82,6 +92,7 @@ namespace carolijaAPI.Models
         public bool IsPetFriendly { get; set; }
         public int StockQuantity { get; set; }
         public DateTime CreatedAt { get; set; }
+        public string? CategoryName { get; set; }
         public ICollection<ProductImageDto> ProductImages { get; set; } = new List<ProductImageDto>();
     }
 
@@ -115,8 +126,20 @@ namespace carolijaAPI.Models
         [Required, MaxLength(250)]
         public string Address { get; set; } = string.Empty;
 
-        [Required, MaxLength(30)]
+        [MaxLength(100)]
+        public string? City { get; set; }
+
+        [MaxLength(20)]
+        public string? PostalCode { get; set; }
+
+        [Required, MaxLength(30), RegularExpression(@"^[0-9+()\-\s/]{6,30}$", ErrorMessage = "Broj telefona nije ispravan.")]
         public string Phone { get; set; } = string.Empty;
+
+        [MaxLength(500)]
+        public string? Note { get; set; }
+
+        /// <summary>Ako je true, podaci za dostavu se spremaju u profil.</summary>
+        public bool SaveToProfile { get; set; }
     }
 
     public class OrderStatusRequest
@@ -127,14 +150,37 @@ namespace carolijaAPI.Models
 
     public class ProfileRequest
     {
-        [Required, MaxLength(150)]
-        public string FullName { get; set; } = string.Empty;
+        [Required, MaxLength(100)]
+        public string FirstName { get; set; } = string.Empty;
 
-        [Required, MaxLength(250)]
-        public string Address { get; set; } = string.Empty;
+        [MaxLength(100)]
+        public string? LastName { get; set; }
 
-        [Required, MaxLength(30)]
-        public string Phone { get; set; } = string.Empty;
+        [MaxLength(250)]
+        public string? Address { get; set; }
+
+        [MaxLength(100)]
+        public string? City { get; set; }
+
+        [MaxLength(20)]
+        public string? PostalCode { get; set; }
+
+        [MaxLength(30), RegularExpression(@"^[0-9+()\-\s/]{0,30}$", ErrorMessage = "Broj telefona nije ispravan.")]
+        public string? Phone { get; set; }
+
+        [MaxLength(500)]
+        public string? DeliveryNote { get; set; }
+
+        public bool NewsletterOptIn { get; set; }
+    }
+
+    public class ChangePasswordRequest
+    {
+        /// <summary>Nije obavezno ako korisnik jos nema lozinku (npr. prijavljen preko Google-a).</summary>
+        public string? CurrentPassword { get; set; }
+
+        [Required, MinLength(8), MaxLength(128)]
+        public string NewPassword { get; set; } = string.Empty;
     }
 
     public class StockRequest

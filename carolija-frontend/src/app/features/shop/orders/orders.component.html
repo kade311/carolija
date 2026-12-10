@@ -1,12 +1,87 @@
-<main class="orders-page">
-  <h1>Moje narudžbe</h1>
-  <p class="success" *ngIf="createdMessage">{{ createdMessage }}</p>
-  <div *ngIf="orders.length === 0" class="state">Još nemate narudžbi. <a routerLink="/shop">Pogledaj shop</a></div>
-  <article *ngFor="let order of orders" class="order-card">
-    <div class="order-header"><strong>Narudžba #{{ order.orderId }}</strong><span>{{ order.status }}</span></div>
-    <small>{{ order.orderDate | date:'dd.MM.yyyy. HH:mm' }}</small>
-    <ul><li *ngFor="let item of order.items">{{ item.productName }} × {{ item.quantity }} — {{ item.price | number:'1.2-2' }} KM</li></ul>
-    <strong class="total">{{ order.totalAmount | number:'1.2-2' }} KM</strong>
-    <button *ngIf="order.status === 'Pending'" type="button" class="cancel-button" (click)="cancel(order)">Otkaži narudžbu</button>
-  </article>
-</main>
+<div class="container page page-narrow">
+  <div class="page-header">
+    <div>
+      <span class="eyebrow">Moj nalog</span>
+      <h1>Moje narudžbe</h1>
+    </div>
+  </div>
+
+  @if (created()) {
+    <div class="alert success-banner">
+      <app-icon name="checkCircle" />
+      <div><strong>Hvala na narudžbi!</strong> Narudžba #{{ created() }} je zaprimljena. Uskoro ćemo vas kontaktirati radi potvrde.</div>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="stack">@for (s of [1,2]; track s) { <div class="skeleton" style="height: 180px; border-radius: 24px"></div> }</div>
+  } @else if (orders().length === 0) {
+    <div class="empty-state">
+      <div class="empty-icon"><app-icon name="package" /></div>
+      <h3>Još nemate narudžbi</h3>
+      <p>Kad naručite biljke, ovdje ćete moći pratiti status svake narudžbe.</p>
+      <a routerLink="/shop" class="btn btn-primary">Pogledaj biljke</a>
+    </div>
+  } @else {
+    <div class="stack">
+      @for (order of orders(); track order.orderId) {
+        <article class="order card" [class.highlight]="created() === '' + order.orderId">
+          <header class="order-head">
+            <div>
+              <h3>Narudžba #{{ order.orderId }}</h3>
+              <span class="muted small">{{ order.orderDate | date:'d. MMMM y. · HH:mm' }}</span>
+            </div>
+            <span class="status-pill" [class]="'status-pill status-' + order.status">{{ labels[order.status] }}</span>
+          </header>
+
+          @if (order.status !== 'Canceled') {
+            <ol class="progress">
+              @for (step of steps; track step) {
+                <li [class.done]="$index <= stepIndex(order)" [class.current]="$index === stepIndex(order)">
+                  <span class="dot">@if ($index <= stepIndex(order)) { <app-icon name="check" [size]="12" [strokeWidth]="3" /> }</span>
+                  <span class="lbl">{{ stepLabels[step] }}</span>
+                </li>
+              }
+            </ol>
+          }
+
+          <ul class="items">
+            @for (item of order.items; track $index) {
+              <li>
+                <span class="thumb">@if (item.imageUrl) { <img [src]="item.imageUrl" alt=""> } @else { <app-icon name="leaf" [size]="18" /> }</span>
+                <a [routerLink]="['/products', item.productId]">{{ item.productName }}</a>
+                <span class="muted">× {{ item.quantity }}</span>
+                <span class="price">{{ item.price * item.quantity | number:'1.2-2' }} KM</span>
+              </li>
+            }
+          </ul>
+
+          <footer class="order-foot">
+            <div class="delivery small muted">
+              <app-icon name="pin" [size]="14" /> {{ order.address }}@if (order.city) {, {{ order.postalCode }} {{ order.city }}}
+            </div>
+            <div class="row">
+              @if (order.status === 'Pending') {
+                <button type="button" class="btn btn-sm btn-danger-soft" (click)="cancelTarget.set(order)">Otkaži</button>
+              }
+              <strong class="price total">{{ order.totalAmount | number:'1.2-2' }} KM</strong>
+            </div>
+          </footer>
+        </article>
+      }
+    </div>
+  }
+</div>
+
+@if (cancelTarget(); as order) {
+  <div class="modal-backdrop" (click)="cancelTarget.set(null)">
+    <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h3>Otkazati narudžbu #{{ order.orderId }}?</h3>
+      <p>Biljke iz ove narudžbe bit će vraćene u ponudu. Ova radnja se ne može poništiti.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" (click)="cancelTarget.set(null)">Ne, zadrži</button>
+        <button type="button" class="btn btn-danger" (click)="confirmCancel()" [disabled]="canceling()">@if (canceling()) { <span class="spinner"></span> } Da, otkaži</button>
+      </div>
+    </div>
+  </div>
+}

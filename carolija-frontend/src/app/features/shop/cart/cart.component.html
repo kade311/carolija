@@ -1,26 +1,67 @@
-<main class="cart-page">
-  <h1>Košarica</h1>
-  <div *ngIf="loading" class="state">Učitavanje košarice...</div>
-  <div *ngIf="!loading && message" class="state error">{{ message }}</div>
-  <div *ngIf="!loading && cart && cart.items.length === 0" class="state">
-    Košarica je prazna. <a routerLink="/shop">Pogledaj proizvode</a>
-  </div>
-  <section *ngIf="cart && cart.items.length > 0" class="cart-layout">
-    <div class="items">
-      <article *ngFor="let item of cart.items" class="cart-item">
-        <img [src]="item.product.imageUrl || item.product.productImages?.[0]?.imageUrl" [alt]="item.product.productName">
-        <div class="item-info">
-          <a [routerLink]="['/products', item.productId]">{{ item.product.productName }}</a>
-          <strong>{{ item.product.productPrice | number:'1.2-2' }} KM</strong>
-          <label>Količina <input type="number" min="1" max="100" [value]="item.quantity" (change)="change(item, +$any($event.target).value)"></label>
-        </div>
-        <button type="button" class="remove" (click)="remove(item)">Ukloni</button>
-      </article>
+<div class="container page">
+  <div class="page-header">
+    <div>
+      <span class="eyebrow">Kupovina</span>
+      <h1>Košarica</h1>
     </div>
-    <aside class="summary">
-      <h2>Ukupno</h2>
-      <strong>{{ cart.total | number:'1.2-2' }} KM</strong>
-      <a routerLink="/checkout" class="checkout-button">Nastavi na checkout</a>
-    </aside>
-  </section>
-</main>
+  </div>
+
+  @if (loading()) {
+    <div class="loading-center"><div class="spinner"></div></div>
+  } @else if (error()) {
+    <div class="empty-state">
+      <div class="empty-icon"><app-icon name="alert" /></div>
+      <h3>Košarica trenutno nije dostupna</h3>
+      <p>Pokušajte osvježiti stranicu za par sekundi.</p>
+    </div>
+  } @else if (cart().items.length === 0) {
+    <div class="empty-state">
+      <div class="empty-icon"><app-icon name="cart" /></div>
+      <h3>Vaša košarica je prazna</h3>
+      <p>Pogledajte našu ponudu i pronađite biljku koja će uljepšati vaš prostor.</p>
+      <a routerLink="/shop" class="btn btn-primary">Pogledaj biljke</a>
+    </div>
+  } @else {
+    <div class="cart-layout">
+      <div class="items">
+        @if (problems().length > 0) {
+          <div class="alert alert-warning"><app-icon name="alert" /> Neke biljke više nisu dostupne u traženoj količini. Prilagodite ili uklonite označene stavke.</div>
+        }
+        @for (item of cart().items; track item.productId) {
+          <article class="cart-item" [class.problem]="!item.product.available || item.quantity > item.product.stockQuantity" [class.busy]="busy() === item.productId">
+            <a [routerLink]="['/products', item.productId]" class="thumb">
+              @if (item.product.imageUrl) { <img [src]="item.product.imageUrl" [alt]="item.product.productName"> }
+              @else { <app-icon name="leaf" [size]="28" /> }
+            </a>
+            <div class="item-main">
+              <a [routerLink]="['/products', item.productId]" class="name">{{ item.product.productName }}</a>
+              <span class="unit muted small">{{ item.product.productPrice | number:'1.2-2' }} KM / kom.</span>
+              @if (!item.product.available || item.product.stockQuantity <= 0) {
+                <span class="badge badge-danger">Nije dostupno</span>
+              } @else if (item.quantity > item.product.stockQuantity) {
+                <span class="badge badge-warning">Na stanju samo {{ item.product.stockQuantity }} kom.</span>
+              }
+            </div>
+            <div class="stepper">
+              <button type="button" (click)="change(item, item.quantity - 1)" [disabled]="item.quantity <= 1 || busy() === item.productId" aria-label="Smanji"><app-icon name="minus" [size]="14" /></button>
+              <input type="number" [value]="item.quantity" (change)="change(item, +$any($event.target).value)" min="1" [max]="maxFor(item)" aria-label="Količina">
+              <button type="button" (click)="change(item, item.quantity + 1)" [disabled]="item.quantity >= maxFor(item) || busy() === item.productId" aria-label="Povećaj"><app-icon name="plus" [size]="14" /></button>
+            </div>
+            <strong class="line-total price">{{ item.quantity * item.product.productPrice | number:'1.2-2' }} KM</strong>
+            <button type="button" class="btn btn-icon btn-ghost remove" (click)="remove(item)" aria-label="Ukloni" [disabled]="busy() === item.productId"><app-icon name="trash" [size]="18" /></button>
+          </article>
+        }
+      </div>
+
+      <aside class="summary card">
+        <h3>Pregled narudžbe</h3>
+        <div class="sum-row"><span>Broj biljaka</span><span>{{ cart().itemCount }}</span></div>
+        <div class="sum-row"><span>Dostava</span><span class="muted">Dogovor nakon narudžbe</span></div>
+        <div class="sum-row total"><span>Ukupno</span><strong class="price">{{ cart().total | number:'1.2-2' }} KM</strong></div>
+        <a routerLink="/checkout" class="btn btn-primary btn-lg btn-block" [class.disabled]="!canCheckout()">Nastavi na narudžbu <app-icon name="arrowRight" [size]="18" /></a>
+        <a routerLink="/shop" class="btn btn-ghost btn-block">Nastavi kupovinu</a>
+        <p class="note small muted"><app-icon name="phone" [size]="14" /> Nakon narudžbe kontaktiramo vas radi potvrde i dogovora oko dostave/preuzimanja.</p>
+      </aside>
+    </div>
+  }
+</div>

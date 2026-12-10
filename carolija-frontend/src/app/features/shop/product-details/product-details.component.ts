@@ -1,107 +1,154 @@
-import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
-import { ActivatedRoute, RouterModule } from '@angular/router';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { Router, RouterLink } from '@angular/router';
+import { Title } from '@angular/platform-browser';
 import { Product } from '../../../core/models/product.model';
-import { ProductService } from '../../../core/services/product.service';
-import { ProductImageService } from '../../../core/services/productimage.service';
 import { ProductImage } from '../../../core/models/productimage.model';
+import { LIGHT_LABELS, WATERING_LABELS, errorMessage, mainImageOf } from '../../../core/models/labels';
+import { ProductService } from '../../../core/services/product.service';
 import { CartService } from '../../../core/services/cart.service';
 import { FavoriteService } from '../../../core/services/favorite.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { ToastService } from '../../../core/services/toast.service';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+import { ProductCardComponent } from '../../../shared/components/product-card/product-card.component';
+
+const CARE_TIPS: Record<string, string> = {
+  Direct: 'Postavite je uz južni ili zapadni prozor — voli nekoliko sati direktnog sunca dnevno.',
+  Indirect: 'Najbolje uspijeva u svijetloj prostoriji, ali zaštićena od direktnog podnevnog sunca.',
+  Low: 'Podnosi tamnije kutke i sjevernu stranu — idealna za hodnike i kancelarije.'
+};
+const WATER_TIPS: Record<string, string> = {
+  Low: 'Zalijevajte tek kada se zemlja potpuno osuši — otprilike svake 2–3 sedmice.',
+  Moderate: 'Zalijevajte kada se gornjih par centimetara zemlje osuši — obično jednom sedmično.',
+  High: 'Voli stalno blago vlažnu zemlju; ljeti zalijevajte i 2–3 puta sedmično.'
+};
 
 @Component({
   selector: 'app-product-details',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [RouterLink, DecimalPipe, IconComponent, ProductCardComponent],
   templateUrl: './product-details.component.html',
   styleUrl: './product-details.component.scss'
 })
-export class ProductDetailsComponent implements OnInit {
-  product?: Product;
-  images: ProductImage[] = [];
-  selectedImage = '';
-  loading = true;
-  errorMessage = '';
-  quantity = 1;
-  actionMessage = '';
-  isFavorite = false;
+export class ProductDetailsComponent {
+  /** Route parametar :id (withComponentInputBinding). */
+  readonly id = input.required<string>();
 
-  constructor(
-    private route: ActivatedRoute,
-    private productService: ProductService,
-    private imageService: ProductImageService,
-    private cartService: CartService,
-    private favoriteService: FavoriteService,
-    public authService: AuthService
-  ) {}
+  private productService = inject(ProductService);
+  private cartService = inject(CartService);
+  private favorites = inject(FavoriteService);
+  private toast = inject(ToastService);
+  private router = inject(Router);
+  private title = inject(Title);
+  readonly auth = inject(AuthService);
 
-  ngOnInit(): void {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
+  readonly product = signal<Product | null>(null);
+  readonly related = signal<Product[]>([]);
+  readonly loading = signal(true);
+  readonly notFound = signal(false);
+  readonly selectedImage = signal('');
+  readonly quantity = signal(1);
+  readonly adding = signal(false);
+
+  readonly images = computed<ProductImage[]>(() => this.product()?.productImages ?? []);
+  readonly stock = computed(() => this.product()?.stockQuantity ?? 0);
+  readonly soldOut = computed(() => this.stock() <= 0);
+  readonly maxQuantity = computed(() => Math.min(this.stock(), 100));
+  readonly isFavorite = computed(() => {
+    const p = this.product();
+    return !!p && this.favorites.ids().has(p.productId);
+  });
+  readonly lightLabel = computed(() => LIGHT_LABELS[this.product()?.lightRequirement ?? ''] ?? this.product()?.lightRequirement);
+  readonly waterLabel = computed(() => WATERING_LABELS[this.product()?.wateringRequirement ?? ''] ?? this.product()?.wateringRequirement);
+  readonly lightTip = computed(() => CARE_TIPS[this.product()?.lightRequirement ?? ''] ?? '');
+  readonly waterTip = computed(() => WATER_TIPS[this.product()?.wateringRequirement ?? ''] ?? '');
+
+  constructor() {
+    // Ponovno ucitavanje kad se promijeni :id (npr. klik na slican proizvod).
+    effect(() => {
+      const id = Number(this.id());
+      untracked(() => this.load(id));
+    });
+  }
+
+  private load(id: number): void {
+    this.loading.set(true);
+    this.notFound.set(false);
+    this.quantity.set(1);
+    this.related.set([]);
+
     if (!Number.isInteger(id) || id <= 0) {
-      this.errorMessage = 'Proizvod nije pronađen.';
-      this.loading = false;
-      if (this.authService.isLoggedIn()) {
-        this.favoriteService.getIds().subscribe(ids => this.isFavorite = ids.includes(id));
-      }
+      this.notFound.set(true);
+      this.loading.set(false);
       return;
     }
 
     this.productService.getProductById(id).subscribe({
       next: product => {
-        this.product = product;
-        this.images = product.productImages ?? [];
-        this.selectedImage = this.getMainImage();
-        this.imageService.getImagesByProductId(id).subscribe({
-          next: images => {
-            if (images.length > 0) {
-              this.images = images;
-              this.selectedImage = this.getMainImage();
-            }
-          }
-        });
-        this.loading = false;
+        this.product.set(product);
+        this.selectedImage.set(mainImageOf(product.productImages));
+        this.title.setTitle(`${product.productName} · Čarolija`);
+        this.loading.set(false);
+        this.productService.getRelated(id, 4).subscribe({ next: items => this.related.set(items) });
       },
       error: () => {
-        this.errorMessage = 'Proizvod nije pronađen ili trenutno nije dostupan.';
-        this.loading = false;
+        this.product.set(null);
+        this.notFound.set(true);
+        this.loading.set(false);
       }
     });
   }
 
-  getMainImage(): string {
-    return this.images.find(image => image.isMain)?.imageUrl
-      || this.images[0]?.imageUrl
-      || '';
-  }
-
-  selectImage(image: ProductImage): void {
-    this.selectedImage = image.imageUrl;
-  }
-
-  isSoldOut(): boolean {
-    return this.product?.stockQuantity === 0;
+  setQuantity(value: number): void {
+    const max = Math.max(1, this.maxQuantity());
+    this.quantity.set(Math.min(Math.max(1, Math.floor(value || 1)), max));
   }
 
   addToCart(): void {
-    if (!this.product || !this.authService.isLoggedIn()) {
-      this.actionMessage = 'Prijavite se kako biste dodali proizvod u košaricu.';
+    const product = this.product();
+    if (!product) return;
+    if (!this.auth.isAuthenticated()) {
+      this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
       return;
     }
-    this.cartService.addItem(this.product.productId, this.quantity).subscribe({
-      next: () => this.actionMessage = 'Proizvod je dodan u košaricu.',
-      error: () => this.actionMessage = 'Proizvod nije moguće dodati u košaricu.'
+    this.adding.set(true);
+    this.cartService.addItem(product.productId, this.quantity()).subscribe({
+      next: () => {
+        this.adding.set(false);
+        this.toast.success(`${product.productName} (${this.quantity()} kom.) je u košarici.`, { label: 'Košarica', link: '/cart' });
+      },
+      error: err => {
+        this.adding.set(false);
+        this.toast.error(errorMessage(err, 'Proizvod nije moguće dodati u košaricu.'));
+      }
     });
   }
 
   toggleFavorite(): void {
-    if (!this.product || !this.authService.isLoggedIn()) {
-      this.actionMessage = 'Prijavite se kako biste koristili favorite.';
+    const product = this.product();
+    if (!product) return;
+    if (!this.auth.isAuthenticated()) {
+      this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
       return;
     }
-    this.favoriteService.toggle(this.product.productId).subscribe(result => {
-      this.isFavorite = result.isFavorite;
-      this.actionMessage = this.isFavorite ? 'Dodano u favorite.' : 'Uklonjeno iz favorita.';
+    this.favorites.toggle(product.productId).subscribe({
+      next: ({ isFavorite }) => this.toast.success(isFavorite ? 'Dodano u favorite.' : 'Uklonjeno iz favorita.'),
+      error: err => this.toast.error(errorMessage(err, 'Favorit nije sačuvan.'))
     });
+  }
+
+  async share(): Promise<void> {
+    const product = this.product();
+    if (!product) return;
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: product.productName, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        this.toast.success('Link je kopiran.');
+      }
+    } catch { /* korisnik je odustao */ }
   }
 }

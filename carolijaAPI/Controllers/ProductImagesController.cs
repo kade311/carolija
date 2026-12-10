@@ -30,12 +30,13 @@ namespace carolijaAPI.Controllers
 
             var images = await _context.ProductImages
                 .Where(pi => pi.ProductID == productId)
-                .OrderByDescending(pi => pi.isMain)
+                .OrderByDescending(pi => pi.IsMain)
+                .ThenBy(pi => pi.ImageID)
                 .Select(pi => new
                 {
-                    pi.ImageID,
-                    pi.ImageUrl,
-                    pi.isMain
+                    imageID = pi.ImageID,
+                    imageUrl = pi.ImageUrl,
+                    isMain = pi.IsMain
                 })
                 .ToListAsync();
 
@@ -43,7 +44,7 @@ namespace carolijaAPI.Controllers
         }
 
         [HttpPost("{productId}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> UploadImage(int productId, [FromForm] IFormFile? image)
         {
             var productExists = await _context.Products.AnyAsync(p => p.ProductId == productId && !p.Category.IsDeleted);
@@ -64,21 +65,23 @@ namespace carolijaAPI.Controllers
                 return BadRequest(new { message = "Upload slike nije uspio. Provjerite ImgBB API ključ na serveru." });
             }
 
+            // Prva slika proizvoda automatski postaje glavna.
+            var hasMain = await _context.ProductImages.AnyAsync(pi => pi.ProductID == productId && pi.IsMain);
             var productImage = new ProductImage
             {
                 ProductID = productId,
                 ImageUrl = result.Url,
-                isMain = false
+                IsMain = !hasMain
             };
 
             _context.ProductImages.Add(productImage);
             await _context.SaveChangesAsync();
 
-            return Ok(new { productImage.ImageID, productImage.ImageUrl, productImage.isMain });
+            return Ok(new { imageID = productImage.ImageID, imageUrl = productImage.ImageUrl, isMain = productImage.IsMain });
         }
 
         [HttpPut("{id}/set-main")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> UpdateImage(int id)
         {
             var imageToSetMain = await _context.ProductImages.FirstOrDefaultAsync(pi => pi.ImageID == id);
@@ -87,19 +90,21 @@ namespace carolijaAPI.Controllers
                 return NotFound("Slika nije pronadjena");
             }
 
-            var currentMain = await _context.ProductImages.FirstOrDefaultAsync(pi => pi.ProductID == imageToSetMain.ProductID && pi.isMain);
-            if (currentMain != null)
+            var currentMains = await _context.ProductImages
+                .Where(pi => pi.ProductID == imageToSetMain.ProductID && pi.IsMain && pi.ImageID != id)
+                .ToListAsync();
+            foreach (var currentMain in currentMains)
             {
-                currentMain.isMain = false;
+                currentMain.IsMain = false;
             }
 
-            imageToSetMain.isMain = true;
+            imageToSetMain.IsMain = true;
             await _context.SaveChangesAsync();
             return Ok();
         }
 
         [HttpDelete("{id}/delete-image")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> DeleteImage(int id)
         {
             var image = await _context.ProductImages.FirstOrDefaultAsync(pi => pi.ImageID == id);
@@ -109,6 +114,17 @@ namespace carolijaAPI.Controllers
             }
 
             _context.ProductImages.Remove(image);
+
+            // Ako je obrisana glavna slika, sljedeca slika postaje glavna.
+            if (image.IsMain)
+            {
+                var next = await _context.ProductImages
+                    .Where(pi => pi.ProductID == image.ProductID && pi.ImageID != id)
+                    .OrderBy(pi => pi.ImageID)
+                    .FirstOrDefaultAsync();
+                if (next is not null) next.IsMain = true;
+            }
+
             await _context.SaveChangesAsync();
             return Ok();
         }

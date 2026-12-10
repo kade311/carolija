@@ -1,175 +1,128 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Component, DestroyRef, OnInit, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DecimalPipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { ProductService } from '../../../core/services/product.service';
-import { Product } from '../../../core/models/product.model';
-import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
 import { CategoryService } from '../../../core/services/category.service';
-import { Subject, Subscription } from 'rxjs';
-import { debounceTime, distinctUntilChanged } from 'rxjs';
+import { ToastService } from '../../../core/services/toast.service';
+import { Product } from '../../../core/models/product.model';
+import { errorMessage, mainImageOf } from '../../../core/models/labels';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+
+type ModalType = 'delete' | 'restore' | 'permanent';
 
 @Component({
   selector: 'app-admin-products',
-  imports: [RouterLink, CommonModule],
+  imports: [RouterLink, DecimalPipe, FormsModule, IconComponent],
   templateUrl: './admin-products.component.html',
   styleUrl: './admin-products.component.scss'
 })
-export class AdminProductsComponent implements OnInit, OnDestroy{
-  products: Product[] = [];
-  categoryId!: number;
-  categoryName: string = '';
-  showModal: boolean = false;
-  modalType : 'delete' | 'restore' | 'permanent' = 'delete';
-  selectedProductId:number|null=null;
-  selectedProductName: string = '';
-  private searchSubject = new Subject<string>();
-  private searchSubscription?: Subscription;
-  currentPage: number = 1;
-  pageSize: number = 20;
-  totalCount: number = 0;
-  currentSearch = '';
+export class AdminProductsComponent implements OnInit {
+  /** :id iz rute = ID kategorije. */
+  readonly id = input.required<string>();
 
-  constructor(
-    private route: ActivatedRoute,
-    private productService: ProductService,
-    private router: Router,
-    private categoryService: CategoryService
-  ){}
+  private productService = inject(ProductService);
+  private categoryService = inject(CategoryService);
+  private toast = inject(ToastService);
+  private destroyRef = inject(DestroyRef);
 
-  ngOnInit(): void {
-      const catId = this.route.snapshot.paramMap.get('id');
+  readonly products = signal<Product[]>([]);
+  readonly totalCount = signal(0);
+  readonly loading = signal(true);
+  readonly categoryName = signal('');
+  readonly modal = signal<{ product: Product; type: ModalType } | null>(null);
+  readonly working = signal(false);
+  readonly savingStock = signal<number | null>(null);
 
-      if(catId){
-        this.categoryId = +catId;
-        this.loadCategoryName();
-        this.loadProducts('');
+  readonly pageSize = 25;
+  page = 1;
+  search = '';
+  sortBy = 'name_asc';
+  private search$ = new Subject<string>();
+  readonly mainImage = mainImageOf;
 
-        this.searchSubscription = this.searchSubject.pipe(
-          debounceTime(300),
-          distinctUntilChanged()
-        ).subscribe(searchTerm => {
-          this.currentSearch = searchTerm;
-          this.loadProducts(searchTerm);
-        });
-      }
-  }
-
-  loadProducts(search: string =''){
-    this.currentSearch = search;
-    this.productService.getProductsByCategoryAdmin(this.categoryId, search, this.currentPage, this.pageSize).subscribe({
-      next: (response) => {
-        this.products = response.items;
-        this.totalCount = response.totalCount;
-      },
-      error: (err) => console.error('Greska pri ucitavanju proizvoda po kategoriji',err)
-    })
-  }
-
-  addProduct(){
-    this.router.navigate(['/admin/product-manage', this.categoryId]);
-  }
-
-  editProduct(id: number){
-    this.router.navigate(['/admin/products/edit', id]);
-  }
-
-  openGallery(id:number){
-    this.router.navigate(['/admin/products/images', id]);
-  }
-
-  getMainImage(product: Product){
-    if(!product.productImages || product.productImages.length === 0){
-      return null;
-    }
-    const mainImage = product.productImages.find((img:any) => img.isMain) || product.productImages[0];
-    return mainImage?.imageUrl || null;
-  }
-
-  openModal(prod: Product, type: 'delete'|'restore'|'permanent'){
-      this.selectedProductId = prod.productId;
-      this.selectedProductName = prod.productName;
-      this.modalType = type;
-      this.showModal = true;
-  }
-  
-  closeModal(){
-    this.selectedProductId = null;
-    this.selectedProductName = '';
-    this.showModal = false;
-  }
-
-  productDeleteOrRestore(){
-    if(!this.selectedProductId) return;
-
-    if(this.modalType === 'permanent'){
-      this.productService.permanentlyDeleteProduct(this.selectedProductId).subscribe({
-        next: ()=> {this.loadProducts(this.currentSearch); this.closeModal(); },
-        error: (err) => {console.error(err); this.closeModal(); }
-      });
-    } else if(this.modalType === 'delete'){
-      this.productService.deleteProduct(this.selectedProductId).subscribe({
-        next: ()=> {this.loadProducts(this.currentSearch); this.closeModal(); },
-        error: (err) => {console.error(err); this.closeModal(); }
-      });
-    }
-
-    else{
-      this.productService.restoreProduct(this.selectedProductId).subscribe({
-        next: () => {
-          this.loadProducts(this.currentSearch);
-          this.closeModal();
-        },
-        error: (err) => {console.error(err); this.closeModal(); }
-      })
-    }
-  }
-
-  updateStock(product: Product, value: string): void {
-    const quantity = Math.max(0, Number(value));
-    if (!Number.isInteger(quantity)) return;
-    this.productService.updateStock(product.productId, quantity).subscribe({
-      next: result => {
-        product.stockQuantity = result.stockQuantity;
-        product.available = result.stockQuantity > 0;
-      },
-      error: err => console.error('Greska pri spremanju zalihe', err)
-    });
-  }
-
-  loadCategoryName(){
-    this.categoryService.getCategoryAdminById(this.categoryId).subscribe({
-      next: (cat) => {
-        this.categoryName = cat.categoryName;
-      },
-      error: (err) => {console.error('Greska pri dohvatanju imena kategorije: ',err)}
-    });
-  }
-
-  onSearch(event: any){
-    this.currentPage = 1;
-    const term = event.target.value;
-    this.searchSubject.next(term);
-  }
-
-  ngOnDestroy(): void {
-      this.searchSubscription?.unsubscribe();
-  }
-
-  nextPage(){
-    if (this.currentPage < this.totalPages) {
-      this.currentPage++;
-      this.loadProducts(this.currentSearch);
-    }
-  }
-
-  prevPage(){
-    if(this.currentPage > 1){
-      this.currentPage--;
-      this.loadProducts(this.currentSearch);
-    }
+  get categoryId(): number {
+    return Number(this.id());
   }
 
   get totalPages(): number {
-    return Math.max(1, Math.ceil(this.totalCount / this.pageSize));
+    return Math.max(1, Math.ceil(this.totalCount() / this.pageSize));
+  }
+
+  ngOnInit(): void {
+    this.categoryService.getCategoryAdminById(this.categoryId).subscribe({ next: cat => this.categoryName.set(cat.categoryName) });
+    this.search$.pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.page = 1;
+      this.load();
+    });
+    this.load();
+  }
+
+  load(): void {
+    this.loading.set(true);
+    this.productService.getProductsByCategoryAdmin(this.categoryId, this.search.trim(), this.page, this.pageSize, this.sortBy).subscribe({
+      next: response => {
+        this.products.set(response.items);
+        this.totalCount.set(response.totalCount);
+        this.loading.set(false);
+      },
+      error: err => {
+        this.loading.set(false);
+        this.toast.error(errorMessage(err, 'Biljke nije moguće učitati.'));
+      }
+    });
+  }
+
+  onSearch(): void { this.search$.next(this.search); }
+  goTo(page: number): void { this.page = page; this.load(); }
+
+  updateStock(product: Product, value: string | number): void {
+    const quantity = Math.floor(Number(value));
+    if (!Number.isFinite(quantity) || quantity < 0 || quantity === product.stockQuantity) return;
+    this.savingStock.set(product.productId);
+    this.productService.updateStock(product.productId, quantity).subscribe({
+      next: result => {
+        this.products.update(list => list.map(p => p.productId === product.productId ? { ...p, stockQuantity: result.stockQuantity } : p));
+        this.savingStock.set(null);
+        this.toast.success(`Zaliha za „${product.productName}“: ${result.stockQuantity} kom.`);
+      },
+      error: err => {
+        this.savingStock.set(null);
+        this.toast.error(errorMessage(err, 'Zaliha nije sačuvana.'));
+      }
+    });
+  }
+
+  confirm(): void {
+    const current = this.modal();
+    if (!current) return;
+    const { product, type } = current;
+    const request = type === 'permanent'
+      ? this.productService.permanentlyDeleteProduct(product.productId)
+      : type === 'delete'
+        ? this.productService.deleteProduct(product.productId)
+        : this.productService.restoreProduct(product.productId);
+    const messages: Record<ModalType, string> = {
+      delete: `„${product.productName}“ je sakrivena iz shopa.`,
+      restore: `„${product.productName}“ je ponovo u shopu.`,
+      permanent: `„${product.productName}“ je trajno obrisana.`
+    };
+
+    this.working.set(true);
+    request.subscribe({
+      next: () => {
+        this.working.set(false);
+        this.modal.set(null);
+        this.toast.success(messages[type]);
+        this.load();
+      },
+      error: err => {
+        this.working.set(false);
+        this.modal.set(null);
+        this.toast.error(errorMessage(err, 'Radnja nije uspjela.'));
+      }
+    });
   }
 }

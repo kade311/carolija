@@ -3,5 +3,7 @@ export interface Category {
   categoryName: string;
   categoryDescription?: string;
   imageUrl?: string;
-  isDeleted : boolean;
+  isDeleted: boolean;
+  productCount?: number;
+  availableProductCount?: number;
 }

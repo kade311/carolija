@@ -1,41 +1,75 @@
 # Carolija API
 
-## Local setup
+ASP.NET Core 9 + EF Core (PostgreSQL / Neon) + ASP.NET Identity. Prijava preko emaila/lozinke ili Google računa, JWT access token (60 min) + refresh token (30 dana, rotira se pri svakom osvježavanju).
 
-Ovaj projekat vise ne drzi osjetljive podatke u repozitoriju. Za lokalno pokretanje treba postaviti vrijednosti kroz `.NET user-secrets`.
+## Konfiguracija (user-secrets)
 
-Primjer:
+Osjetljivi podaci se ne drže u repozitoriju. Lokalno ih postavi kroz `.NET user-secrets` u `carolijaAPI` folderu:
 
 ```powershell
-dotnet user-secrets set "JWT:Secret" "YOUR_LONG_RANDOM_SECRET"
+dotnet user-secrets set "JWT:Secret" "NAJMANJE_32_ZNAKA_DUG_NASUMICAN_STRING"
 dotnet user-secrets set "ImgBB:ApiKey" "YOUR_IMGBB_KEY"
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=...;Database=...;Username=...;Password=...;SSL Mode=Require;"
+dotnet user-secrets set "Google:ClientId" "XXXX.apps.googleusercontent.com"
 dotnet user-secrets set "Turnstile:SiteKey" "YOUR_TURNSTILE_SITE_KEY"
 dotnet user-secrets set "Turnstile:SecretKey" "YOUR_TURNSTILE_SECRET_KEY"
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=YOUR_HOST;Database=Carolija;Username=YOUR_USERNAME;Password=YOUR_PASSWORD;SSL Mode=Require;"
+```
+
+Na Renderu (produkcija) iste vrijednosti idu kao environment varijable, s `__` umjesto `:` (npr. `Google__ClientId`, `JWT__Secret`, `Cors__AllowedOrigins__0`).
+
+Ostale opcije (vidi [appsettings.Example.json](appsettings.Example.json)):
+
+| Ključ | Opis |
+|---|---|
+| `JWT:AccessTokenMinutes` / `JWT:RefreshTokenDays` | Trajanje tokena (default 60 min / 30 dana) |
+| `Cors:AllowedOrigins` | Lista frontend adresa kojima je dozvoljen pristup |
+| `Seed:AdminEmails` | Emailovi koji pri pokretanju dobijaju Admin ulogu (ako račun postoji, ili se kreira ako je postavljen `Seed:AdminPassword`) |
+| `Seed:AdminPassword` | Opcionalno — lozinka za automatski kreiran admin račun. Ne stavljati u repozitorij. |
+
+Turnstile (captcha) je opcionalan: ako ključevi nisu postavljeni u Development okruženju, provjera se preskače, a frontend ne prikazuje widget.
+
+## Google prijava — postavljanje
+
+1. [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services → Credentials → Create credentials → OAuth client ID**.
+2. Tip: **Web application**.
+3. **Authorized JavaScript origins**: dodaj sve adrese s kojih se otvara frontend, npr.
+   `http://localhost:4200`, `http://localhost:4300` i produkcijsku adresu (npr. `https://carolija.<nesto>.workers.dev`).
+   Redirect URI nije potreban (koristi se Google Identity Services dugme).
+4. Kopiraj **Client ID** i postavi ga kao `Google:ClientId` na API-ju. Frontend ga sam preuzima s `GET /api/auth/config` — ništa se ne mijenja u Angular kodu.
+5. Ako je OAuth consent screen u "Testing" modu, dodaj test korisnike ili ga objavi ("Publish app").
+
+Postojeći korisnik koji se prijavi Googleom s istim (verificiranim) emailom automatski se povezuje na svoj postojeći račun. Korisnik kreiran preko Googlea može kasnije postaviti lozinku u profilu (kartica "Sigurnost").
+
+## Baza i migracije
+
+Migracije se **automatski primjenjuju pri pokretanju API-ja** (`Database.Migrate()` u `Program.cs`).
+
+Migracija `ModernizeSchemaAndAuth` proširuje shemu (ime/prezime/avatar korisnika, adresa/grad/poštanski broj/telefon u profilu, refresh tokeni, snimak naziva proizvoda u stavkama narudžbe, indeksi i check constrainti). Prije primjene ona čisti postojeće podatke (duplikati u korpi/favoritima/zalihama, negativne zalihe) i prenosi stari `FullName` iz profila u ime/prezime korisnika.
+
+> **Prije prvog deploya napravi backup ili Neon branch baze** — migracija mijenja produkcijsku shemu.
+
+Ručno:
+
+```powershell
+dotnet ef database update
+dotnet ef migrations script --idempotent -o migration.sql   # pregled SQL-a bez primjene
 ```
 
 ## Pokretanje
 
-1. U `carolijaAPI` folderu postaviti user-secrets.
-2. Pokrenuti migracije:
-
-```powershell
-dotnet ef database update
-```
-
-3. Pokrenuti API:
-
 ```powershell
 dotnet run
+dotnet test ..\carolijaAPI.Tests
 ```
 
-Siguran template konfiguracije nalazi se u [appsettings.Example.json](C:\Users\DT User\Desktop\Carolija\carolijaAPI\appsettings.Example.json).
+Health check: `GET /health`.
 
-API koristi PostgreSQL preko Npgsql. Nakon postavljanja PostgreSQL connection stringa, kreiraj i primijeni migracije:
+## Frontend
 
-```powershell
-dotnet ef migrations add InitialPostgres
-dotnet ef database update
+Frontend po defaultu gađa `https://carolija.onrender.com`. Za lokalni API, u konzoli preglednika:
+
+```js
+localStorage.setItem('carolija.api', 'https://localhost:7xxx'); location.reload();
 ```
 
-Postojeće SQL Server migracije su zamijenjene PostgreSQL početnom migracijom. Ova migracija kreira novu PostgreSQL bazu, ali ne prenosi podatke iz stare SQL Server baze. Podatke treba izvesti i migrirati zasebno ako su potrebni.
+(`localStorage.removeItem('carolija.api')` vraća na produkciju.)

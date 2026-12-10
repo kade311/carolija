@@ -1,38 +1,49 @@
-import { Component, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { ProductService } from '../../../core/services/product.service';
-import { CategoryService } from '../../../core/services/category.service';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { OrderService } from '../../../core/services/order.service';
+import { AdminSummary } from '../../../core/models/order.model';
+import { ORDER_STATUS_LABELS } from '../../../core/models/labels';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CommonModule],
+  imports: [DecimalPipe, RouterLink, IconComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
 })
 export class DashboardComponent implements OnInit {
-  productCount = 0;
-  categoryCount = 0;
-  availableCount = 0;
-  revenue = 0;
-  pendingOrders = 0;
-  criticalStock: any[] = [];
-  loading = true;
+  private orders = inject(OrderService);
 
-  constructor(private products: ProductService, private categories: CategoryService, private orders: OrderService) {}
+  readonly summary = signal<AdminSummary | null>(null);
+  readonly loading = signal(true);
+  readonly error = signal(false);
+  readonly statusLabels = ORDER_STATUS_LABELS;
+
+  readonly months = computed(() => {
+    const data = this.summary()?.monthlyRevenue ?? [];
+    const max = Math.max(1, ...data.map(m => m.revenue));
+    return data.map(m => ({
+      ...m,
+      label: MONTHS[Number(m.month.slice(5, 7)) - 1] ?? m.month,
+      height: Math.round((m.revenue / max) * 100)
+    }));
+  });
+
+  readonly statusTotal = computed(() => Math.max(1, this.summary()?.totalOrders ?? 0));
 
   ngOnInit(): void {
-    this.categories.getCategoriesAdmin().subscribe(categories => this.categoryCount = categories.length);
-    this.products.getProducts({ pageNumber: 1, pageSize: 50, sortBy: 'name_asc' }).subscribe(result => {
-      this.productCount = result.totalCount;
-      this.availableCount = result.items.filter(product => product.available).length;
-      this.loading = false;
-    }, () => this.loading = false);
-    this.orders.getSummary().subscribe(summary => {
-      this.revenue = summary.revenue;
-      this.pendingOrders = summary.pendingOrders;
-      this.criticalStock = summary.criticalStock;
-    });
+    this.load();
   }
 
+  load(): void {
+    this.loading.set(true);
+    this.error.set(false);
+    this.orders.getSummary().subscribe({
+      next: summary => { this.summary.set(summary); this.loading.set(false); },
+      error: () => { this.error.set(true); this.loading.set(false); }
+    });
+  }
 }

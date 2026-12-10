@@ -1,18 +1,94 @@
-<section class="dashboard">
-  <h1>Dashboard</h1>
-  <p *ngIf="loading">Učitavanje statistike...</p>
-  <div class="stats" *ngIf="!loading">
-    <article><span>Proizvodi</span><strong>{{ productCount }}</strong></article>
-    <article><span>Kategorije</span><strong>{{ categoryCount }}</strong></article>
-    <article><span>Dostupni proizvodi</span><strong>{{ availableCount }}</strong></article>
-    <article><span>Ukupan prihod</span><strong>{{ revenue | number:'1.2-2' }} KM</strong></article>
-    <article><span>Pending narudžbe</span><strong>{{ pendingOrders }}</strong></article>
+<div class="page-header">
+  <div>
+    <h1>Pregled</h1>
+    <p>Stanje rasadnika na prvi pogled.</p>
   </div>
-  <section class="critical-stock">
-    <h2>Kritične zalihe</h2>
-    <p *ngIf="criticalStock.length === 0">Nema proizvoda s kritičnom zalihom.</p>
-    <div class="stock-row" *ngFor="let item of criticalStock">
-      <span>{{ item.productName }}</span><strong>{{ item.stockQuantity }} kom.</strong>
-    </div>
-  </section>
-</section>
+  <button type="button" class="btn btn-sm" (click)="load()"><app-icon name="refresh" [size]="16" /> Osvježi</button>
+</div>
+
+@if (loading()) {
+  <div class="grid grid-4">@for (s of [1,2,3,4]; track s) { <div class="skeleton" style="height: 118px; border-radius: 20px"></div> }</div>
+} @else if (error() || !summary()) {
+  <div class="alert alert-error"><app-icon name="alert" /> Statistiku nije moguće učitati.</div>
+} @else {
+  @let s = summary()!;
+  <div class="grid grid-4 kpis">
+    <article class="kpi">
+      <span class="kpi-icon green"><app-icon name="receipt" /></span>
+      <span class="kpi-label">Prihod (potvrđene)</span>
+      <strong>{{ s.revenue | number:'1.2-2' }} KM</strong>
+    </article>
+    <a class="kpi" routerLink="/admin/orders" [queryParams]="{ status: 'Pending' }">
+      <span class="kpi-icon amber"><app-icon name="package" /></span>
+      <span class="kpi-label">Čeka obradu</span>
+      <strong>{{ s.pendingOrders }}</strong>
+      <span class="kpi-sub">od {{ s.totalOrders }} narudžbi ukupno</span>
+    </a>
+    <a class="kpi" routerLink="/admin/categories">
+      <span class="kpi-icon sage"><app-icon name="leaf" /></span>
+      <span class="kpi-label">Biljke u ponudi</span>
+      <strong>{{ s.availableProductCount }}</strong>
+      <span class="kpi-sub">{{ s.productCount }} ukupno · {{ s.categoryCount }} kategorija</span>
+    </a>
+    <article class="kpi">
+      <span class="kpi-icon blue"><app-icon name="users" /></span>
+      <span class="kpi-label">Kupci</span>
+      <strong>{{ s.customerCount }}</strong>
+      <span class="kpi-sub">{{ s.totalUnitsInStock }} kom. na zalihi</span>
+    </article>
+  </div>
+
+  <div class="dash-grid">
+    <section class="card chart-card">
+      <h3 class="card-title">Prihod u zadnjih 6 mjeseci</h3>
+      <div class="bars">
+        @for (m of months(); track m.month) {
+          <div class="bar-col">
+            <span class="bar-value">{{ m.revenue | number:'1.0-0' }}</span>
+            <div class="bar" [style.height.%]="m.height || 2" [title]="m.orders + ' narudžbi'"></div>
+            <span class="bar-label">{{ m.label }}</span>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="card">
+      <h3 class="card-title">Narudžbe po statusu</h3>
+      @for (st of s.statusCounts; track st.status) {
+        <div class="status-row">
+          <span class="status-pill" [class]="'status-pill status-' + st.status">{{ statusLabels[st.status] }}</span>
+          <div class="meter"><div [style.width.%]="(st.count / statusTotal()) * 100"></div></div>
+          <strong>{{ st.count }}</strong>
+        </div>
+      } @empty {
+        <p class="muted">Još nema narudžbi.</p>
+      }
+    </section>
+
+    <section class="card">
+      <h3 class="card-title">Najprodavanije biljke</h3>
+      @for (p of s.topProducts; track p.productId; let i = $index) {
+        <div class="top-row">
+          <span class="rank">{{ i + 1 }}</span>
+          <span class="name">{{ p.productName }}</span>
+          <span class="muted small">{{ p.quantity }} kom.</span>
+          <strong>{{ p.revenue | number:'1.0-0' }} KM</strong>
+        </div>
+      } @empty {
+        <p class="muted">Još nema prodaje.</p>
+      }
+    </section>
+
+    <section class="card">
+      <h3 class="card-title">Kritične zalihe <span class="badge badge-warning">{{ s.criticalStock.length }}</span></h3>
+      @for (item of s.criticalStock; track item.productId) {
+        <a class="stock-row" [routerLink]="['/admin/products', item.categoryId]">
+          <span class="name">{{ item.productName }}</span>
+          <span class="badge" [class.badge-danger]="item.stockQuantity === 0" [class.badge-warning]="item.stockQuantity > 0">{{ item.stockQuantity === 0 ? 'Rasprodano' : item.stockQuantity + ' kom.' }}</span>
+        </a>
+      } @empty {
+        <p class="muted">Sve biljke imaju dovoljno zalihe. 🌿</p>
+      }
+    </section>
+  </div>
+}

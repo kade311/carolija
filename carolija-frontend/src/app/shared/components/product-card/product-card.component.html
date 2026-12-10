@@ -1,0 +1,43 @@
+<a class="product-card" [routerLink]="['/products', product().productId]" [class.sold-out]="soldOut()">
+  <div class="media">
+    @if (image()) {
+      <img [src]="image()" [alt]="product().productName" loading="lazy" decoding="async">
+    } @else {
+      <div class="placeholder"><app-icon name="leaf" [size]="40" /></div>
+    }
+
+    <div class="badges">
+      @if (soldOut()) {
+        <span class="badge badge-dark">Rasprodano</span>
+      } @else if (isNew()) {
+        <span class="badge badge-accent">Novo</span>
+      }
+      @if (lowStock()) {
+        <span class="badge badge-warning">Još {{ product().stockQuantity }} kom.</span>
+      }
+    </div>
+
+    <button type="button" class="fav" [class.active]="isFavorite()" (click)="toggleFavorite($event)"
+      [attr.aria-label]="isFavorite() ? 'Ukloni iz favorita' : 'Dodaj u favorite'" [attr.aria-pressed]="isFavorite()">
+      <app-icon name="heart" [size]="18" [filled]="isFavorite()" />
+    </button>
+
+    @if (!soldOut()) {
+      <button type="button" class="quick-add" aria-label="Dodaj u košaricu" (click)="addToCart($event)" [disabled]="adding()">
+        @if (adding()) { <span class="spinner"></span> } @else { <app-icon name="plus" [size]="16" /> }
+        Dodaj<span class="qa-long">&nbsp;u košaricu</span>
+      </button>
+    }
+  </div>
+
+  <div class="body">
+    @if (product().categoryName) { <span class="category">{{ product().categoryName }}</span> }
+    <h3>{{ product().productName }}</h3>
+    <div class="care">
+      <span [title]="lightLabel()"><app-icon name="sun" [size]="15" /></span>
+      <span [title]="waterLabel()"><app-icon name="droplet" [size]="15" /></span>
+      @if (product().isPetFriendly) { <span title="Sigurno za kućne ljubimce"><app-icon name="paw" [size]="15" /></span> }
+    </div>
+    <span class="price">{{ product().productPrice | number:'1.2-2' }} KM</span>
+  </div>
+</a>

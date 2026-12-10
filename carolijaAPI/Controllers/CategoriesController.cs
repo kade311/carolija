@@ -22,15 +22,17 @@ namespace carolijaAPI.Controllers
         [HttpGet]
         public async Task<IActionResult> GetCategories()
         {
-            var categories = await _context.Categories
+            var categories = await _context.Categories.AsNoTracking()
                 .Where(c => !c.IsDeleted)
+                .OrderBy(c => c.CategoryName)
                 .Select(c => new CategoryDto
                 {
                     CategoryID = c.CategoryID,
                     CategoryName = c.CategoryName,
                     CategoryDescription = c.CategoryDescription,
                     ImageUrl = c.ImageUrl,
-                    IsDeleted = c.IsDeleted
+                    IsDeleted = c.IsDeleted,
+                    ProductCount = c.Products!.Count(p => p.Available)
                 })
                 .ToListAsync();
 
@@ -61,7 +63,7 @@ namespace carolijaAPI.Controllers
         }
 
         [HttpGet("admin/{id}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> GetCategoryAdmin(int id)
         {
             var category = await _context.Categories
@@ -84,17 +86,20 @@ namespace carolijaAPI.Controllers
         }
 
         [HttpGet("admin")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> GetCategoriesWithDeleted()
         {
-            var categories = await _context.Categories
+            var categories = await _context.Categories.AsNoTracking()
+                .OrderBy(c => c.IsDeleted).ThenBy(c => c.CategoryName)
                 .Select(c => new
                 {
-                    c.CategoryID,
-                    c.CategoryName,
-                    c.CategoryDescription,
-                    c.ImageUrl,
-                    c.IsDeleted
+                    categoryID = c.CategoryID,
+                    categoryName = c.CategoryName,
+                    categoryDescription = c.CategoryDescription,
+                    imageUrl = c.ImageUrl,
+                    isDeleted = c.IsDeleted,
+                    productCount = c.Products!.Count(),
+                    availableProductCount = c.Products!.Count(p => p.Available)
                 })
                 .ToListAsync();
 
@@ -102,14 +107,9 @@ namespace carolijaAPI.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> CreateCategory([FromForm] CategoryRequest request, [FromForm] IFormFile? image)
         {
-            if (!ModelState.IsValid)
-            {
-                return ValidationProblem(ModelState);
-            }
-
             if (image is not null)
             {
                 var validationError = ImageValidation.Validate(image);
@@ -136,25 +136,13 @@ namespace carolijaAPI.Controllers
 
             _context.Categories.Add(category);
             await _context.SaveChangesAsync();
-            return CreatedAtAction(nameof(GetCategory), new { id = category.CategoryID }, new CategoryDto
-            {
-                CategoryID = category.CategoryID,
-                CategoryName = category.CategoryName,
-                CategoryDescription = category.CategoryDescription,
-                ImageUrl = category.ImageUrl,
-                IsDeleted = category.IsDeleted
-            });
+            return CreatedAtAction(nameof(GetCategory), new { id = category.CategoryID }, ToDto(category));
         }
 
         [HttpPut("{id}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> UpdateCategory(int id, [FromForm] CategoryRequest request, [FromForm] IFormFile? image)
         {
-            if (!ModelState.IsValid)
-            {
-                return ValidationProblem(ModelState);
-            }
-
             var category = await _context.Categories.FindAsync(id);
             if (category == null)
             {
@@ -180,13 +168,12 @@ namespace carolijaAPI.Controllers
                 category.ImageUrl = result.Url;
             }
 
-            _context.Entry(category).State = EntityState.Modified;
             await _context.SaveChangesAsync();
-            return Ok(category);
+            return Ok(ToDto(category));
         }
 
         [HttpPut("restore/{id}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> RestoreCategory(int id)
         {
             var category = await _context.Categories.FindAsync(id);
@@ -197,34 +184,38 @@ namespace carolijaAPI.Controllers
 
             category.IsDeleted = false;
             await _context.SaveChangesAsync();
-            return Ok(category);
+            return Ok(ToDto(category));
         }
 
         [HttpDelete("{id}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> DeleteCategory(int id)
         {
-            var category = await _context.Categories
-                .Include(c => c.Products)
-                .FirstOrDefaultAsync(c => c.CategoryID == id);
+            var category = await _context.Categories.FindAsync(id);
 
             if (category == null)
             {
                 return NotFound();
             }
 
+            // Proizvodi sakrivene kategorije su automatski nevidljivi u shopu (filter po Category.IsDeleted),
+            // pa ne diramo njihov pojedinacni status – nakon vracanja kategorije sve je kao prije.
             category.IsDeleted = true;
-            foreach (var product in category.Products ?? [])
-            {
-                product.Available = false;
-            }
-
             await _context.SaveChangesAsync();
-            return Ok(category);
+            return Ok(ToDto(category));
         }
 
+        private static CategoryDto ToDto(Category category) => new()
+        {
+            CategoryID = category.CategoryID,
+            CategoryName = category.CategoryName,
+            CategoryDescription = category.CategoryDescription,
+            ImageUrl = category.ImageUrl,
+            IsDeleted = category.IsDeleted
+        };
+
         [HttpDelete("{id}/permanent")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> PermanentlyDeleteCategory(int id)
         {
             var category = await _context.Categories

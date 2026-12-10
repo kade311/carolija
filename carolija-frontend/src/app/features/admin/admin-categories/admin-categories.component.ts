@@ -1,82 +1,68 @@
-import { Component, OnInit } from '@angular/core';
-import { RouterLink } from "@angular/router";
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { CategoryService } from '../../../core/services/category.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { Category } from '../../../core/models/category.model';
-import { Router } from '@angular/router';
+import { errorMessage } from '../../../core/models/labels';
+import { IconComponent } from '../../../shared/components/icon/icon.component';
+
+type ModalType = 'delete' | 'restore' | 'permanent';
 
 @Component({
   selector: 'app-admin-categories',
-  imports: [CommonModule, RouterLink],
+  imports: [RouterLink, IconComponent],
   templateUrl: './admin-categories.component.html',
   styleUrl: './admin-categories.component.scss'
 })
-export class AdminCategoriesComponent implements OnInit{
-  categories: Category[] = [];
-  showModal: boolean = false;
-  modalType : 'delete' | 'restore' | 'permanent' = 'delete';
-  selectedCategoryId:number|null=null;
-  selectedCategoryName: string = '';
-  errorMessage = '';
+export class AdminCategoriesComponent implements OnInit {
+  private categoryService = inject(CategoryService);
+  private toast = inject(ToastService);
 
-  constructor(
-    private categoryService: CategoryService,
-    private router: Router,
-  ){}
+  readonly categories = signal<Category[]>([]);
+  readonly loading = signal(true);
+  readonly modal = signal<{ category: Category; type: ModalType } | null>(null);
+  readonly working = signal(false);
 
   ngOnInit(): void {
-      this.loadCategories();
+    this.load();
   }
 
-  loadCategories(){
+  load(): void {
     this.categoryService.getCategoriesAdmin().subscribe({
-      next: (data) => {
-        this.categories = data;
-      },
-      error: (err) => console.log(err)
+      next: data => { this.categories.set(data); this.loading.set(false); },
+      error: err => { this.loading.set(false); this.toast.error(errorMessage(err, 'Kategorije nije moguće učitati.')); }
     });
   }
 
-  editCategory(id: number){
-    this.router.navigate(['/admin/categories/manage',id]);
-  };
+  confirm(): void {
+    const current = this.modal();
+    if (!current) return;
+    const { category, type } = current;
+    const request = type === 'permanent'
+      ? this.categoryService.permanentlyDeleteCategory(category.categoryID)
+      : type === 'delete'
+        ? this.categoryService.softDeleteCategory(category.categoryID)
+        : this.categoryService.restoreCategory(category.categoryID);
 
-  openModal(cat: Category, type: 'delete'|'restore'|'permanent'){
-    this.selectedCategoryId = cat.categoryID;
-    this.selectedCategoryName = cat.categoryName;
-    this.modalType = type;
-    this.showModal = true;
-  }
+    const messages: Record<ModalType, string> = {
+      delete: `Kategorija „${category.categoryName}“ je sakrivena iz shopa.`,
+      restore: `Kategorija „${category.categoryName}“ je ponovo vidljiva.`,
+      permanent: `Kategorija „${category.categoryName}“ je trajno obrisana.`
+    };
 
-  closeModal(){
-    this.selectedCategoryId = null;
-    this.selectedCategoryName = '';
-    this.showModal = false;
-  }
-
-  categoryDeleteOrRestore(){
-    if(!this.selectedCategoryId) return;
-
-    if(this.modalType === 'permanent'){
-      this.categoryService.permanentlyDeleteCategory(this.selectedCategoryId).subscribe({
-        next: ()=> { this.loadCategories(); this.closeModal(); },
-        error: (err) => { this.errorMessage = err.error?.message || 'Kategorija se ne može trajno obrisati.'; this.closeModal(); }
-      });
-    } else if(this.modalType === 'delete'){
-      this.categoryService.softDeleteCategory(this.selectedCategoryId).subscribe({
-        next: ()=> {this.loadCategories(); this.closeModal(); },
-        error: (err) => {this.errorMessage = err.error?.message || 'Kategorija se ne može sakriti.'; this.closeModal(); }
-      });
-    }
-    else{
-      this.categoryService.restoreCategory(this.selectedCategoryId).subscribe({
-        next: () => {
-          const cat = this.categories.find(c=>c.categoryID===this.selectedCategoryId);
-          if (cat) cat.isDeleted = false;
-          this.closeModal();
-        },
-        error: (err) => {this.errorMessage = err.error?.message || 'Kategorija se ne može vratiti.'; this.closeModal(); }
-      })
-    }
+    this.working.set(true);
+    request.subscribe({
+      next: () => {
+        this.working.set(false);
+        this.modal.set(null);
+        this.toast.success(messages[type]);
+        this.load();
+      },
+      error: err => {
+        this.working.set(false);
+        this.modal.set(null);
+        this.toast.error(errorMessage(err, 'Radnja nije uspjela.'));
+      }
+    });
   }
 }
